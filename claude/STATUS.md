@@ -7,6 +7,7 @@ Updated 2026-12-09 (first chat, v2).
 - Database: D1 `presentpulsetest` (id 3c8fb6a4-74fc-4332-821d-93bd172ecec7), bound as `DB`
 - Updater: Worker `presentpulse-updater` (D1 `TEST_DB`, secret `HOOK_SECRET`, cron every 5 minutes)
   Status page: https://presentpulse-updater.jeffscarcello.workers.dev
+  GitHub webhook added by Jeff 2026-12-09 (push installs in about 20 seconds).
 - Builds and source repo: github.com/jeffscarcello-tech/presentpulse, branch `main`, folder `test/` (app.json + build.txt)
 - LIVE site: not made yet. Needs Jeff's yes.
 
@@ -19,7 +20,6 @@ Updated 2026-12-09 (first chat, v2).
 
 ## Waiting on Jeff
 - Where DingSquad lives / what its avatars look like (wants PresentPulse avatars like DingSquad). Whizbang has an avatar builder (face, hair, style, backdrop) that may be what he means.
-- Optional: add the GitHub webhook for instant installs (steps in README).
 - Confirm the Report a problem address presentpulse@shotpulse.app reaches his inbox.
 - Try it on two real phones (Jeff and Leslie).
 
