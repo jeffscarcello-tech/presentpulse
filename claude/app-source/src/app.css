@@ -12,7 +12,7 @@ h1,h2{font-family:Georgia,"Iowan Old Style",serif;margin:0}
 main{max-width:720px;margin:0 auto;padding:12px 14px}
 /* header */
 /* fixed, not sticky: pinned headers using sticky come out blurry on iPhone. fitTop() leaves room for it. */
-header{position:fixed;top:0;left:0;right:0;z-index:20;background:linear-gradient(180deg,var(--red),var(--red2));color:#fff;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;overflow:hidden;box-shadow:0 2px 12px rgba(100,10,10,.25)}
+header{position:fixed;top:0;left:0;right:0;z-index:20;-webkit-font-smoothing:antialiased;background:linear-gradient(180deg,var(--red),var(--red2));color:#fff;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;overflow:hidden;box-shadow:0 2px 12px rgba(100,10,10,.25)}
 header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:repeating-linear-gradient(90deg,#fff 0 10px,var(--red) 10px 20px);opacity:.85}
 .tl,.tl2{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;max-width:720px;margin:0 auto;gap:10px}
 .tl2{margin-top:6px;padding-bottom:4px}
@@ -26,10 +26,9 @@ header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;ba
 .pill.signedout{background:#fff;color:var(--red)}
 .flakes{position:absolute;inset:0;pointer-events:none;display:none}
 body.snow .flakes{display:block}
-.flakes i{position:absolute;top:-20px;font-style:normal;opacity:.35;animation:fall 9s linear infinite;font-size:14px}
-.flakes i:nth-child(1){left:5%;animation-delay:0s}.flakes i:nth-child(2){left:18%;animation-delay:3s;font-size:10px}.flakes i:nth-child(3){left:32%;animation-delay:6s}.flakes i:nth-child(4){left:47%;animation-delay:1.5s;font-size:11px}.flakes i:nth-child(5){left:61%;animation-delay:4.5s}.flakes i:nth-child(6){left:74%;animation-delay:7s;font-size:10px}.flakes i:nth-child(7){left:86%;animation-delay:2s}.flakes i:nth-child(8){left:95%;animation-delay:5.5s;font-size:12px}
-@keyframes fall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(130px) rotate(200deg)}}
-@media (prefers-reduced-motion:reduce){.flakes i{animation:none;top:10px}}
+/* snow is still (no animation): moving things inside the top bar make its text blurry on iPhone */
+.flakes i{position:absolute;font-style:normal;opacity:.3;font-size:13px}
+.flakes i:nth-child(1){left:4%;top:6px}.flakes i:nth-child(2){left:20%;top:52px;font-size:10px}.flakes i:nth-child(3){left:34%;top:14px}.flakes i:nth-child(4){left:49%;top:60px;font-size:11px}.flakes i:nth-child(5){left:63%;top:4px}.flakes i:nth-child(6){left:76%;top:48px;font-size:10px}.flakes i:nth-child(7){left:88%;top:18px}.flakes i:nth-child(8){left:96%;top:62px;font-size:12px}
 .updbar{position:relative;z-index:19;max-width:692px;margin:8px auto 0;background:var(--gold);color:#3a2600;padding:10px 14px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
 /* summary */
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 12px}
@@ -114,13 +113,13 @@ nav button.on{color:var(--red);background:var(--chip)}
 /* sheets */
 .sheet{position:fixed;inset:0;z-index:40;background:rgba(20,8,4,.5);display:none;align-items:flex-end;justify-content:center}
 .sheet.on{display:flex}
-.sheetbody{background:var(--bg);width:100%;max-width:620px;max-height:94vh;max-height:94dvh;overflow:auto;border-radius:22px 22px 0 0;display:flex;flex-direction:column;animation:up .22s ease-out}
+.sheetbody{background:var(--bg);width:100%;max-width:620px;max-height:94vh;max-height:94dvh;overflow:hidden;border-radius:22px 22px 0 0;display:flex;flex-direction:column;animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
 @media (min-width:700px){.sheet{align-items:center}.sheetbody{border-radius:22px;max-height:90vh}}
-.sh-head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;padding:10px 10px 8px;background:var(--bg);border-bottom:2px solid var(--line)}
+.sh-head{flex:none;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;padding:10px 10px 8px;background:var(--bg);border-bottom:2px solid var(--line)}
 .sh-head h2{text-align:center;font-size:1.2rem}
-.form{padding:6px 16px 10px}
-.sh-foot{position:sticky;bottom:0;background:var(--bg);padding:10px 16px calc(12px + var(--safe-b));border-top:2px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.form{padding:6px 16px 10px;flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
+.sh-foot{flex:none;background:var(--bg);padding:10px 16px calc(12px + var(--safe-b));border-top:2px solid var(--line);display:flex;flex-direction:column;gap:6px}
 .more{color:var(--green);font-weight:700;margin:14px 0 4px;min-height:44px;text-align:left}
 .photos{display:flex;flex-wrap:wrap;gap:8px}
 .ph{position:relative}.ph img{width:76px;height:76px;object-fit:cover;border-radius:14px;display:block;background:var(--chip)}

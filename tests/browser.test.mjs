@@ -44,6 +44,8 @@ async function run(width) {
   ok(await J.isVisible('text=Invite your partner'), 'invite banner');
   const hdr = await J.evaluate(() => { const h = document.querySelector('#top'), b = h.getBoundingClientRect(), m = document.querySelector('#app').getBoundingClientRect(); return { pos: getComputedStyle(h).position, hb: b.bottom, mt: m.top }; });
   ok(hdr.pos === 'fixed', 'top bar is fixed, not sticky (sharp on iPhone)');
+  ok(await J.evaluate(() => [...document.querySelectorAll('#top *')].every(e => getComputedStyle(e).animationName === 'none')), 'nothing moves inside the top bar');
+  ok(await J.evaluate(() => [...document.styleSheets].every(ss => [...ss.cssRules].every(r => !/position:\s*sticky/.test(r.cssText)))), 'no sticky positioning anywhere');
   ok(hdr.mt >= hdr.hb - 1, 'content starts below the top bar: ' + JSON.stringify(hdr));
   // invite Leslie
   await J.click('.banner [data-act=invite]');

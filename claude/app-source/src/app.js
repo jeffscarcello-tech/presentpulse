@@ -367,7 +367,7 @@ function settingsView() {
   </div>
   <h2 class="h">✨ Look</h2>
   <div class="card">
-    <div class="rowx"><span>Falling snow</span><button class="toggle ${S.prefs.snow ? 'on' : ''}" data-act="snow" aria-pressed="${!!S.prefs.snow}"><i></i></button></div>
+    <div class="rowx"><span>Snowflakes in the top bar</span><button class="toggle ${S.prefs.snow ? 'on' : ''}" data-act="snow" aria-pressed="${!!S.prefs.snow}"><i></i></button></div>
     <div class="seg">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button class="${S.prefs.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${n}</button>`).join('')}</div>
   </div>
   <h2 class="h">💾 Backup</h2>
