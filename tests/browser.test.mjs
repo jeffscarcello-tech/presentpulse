@@ -9,6 +9,15 @@ const shots = path.join(here, 'shots'); fs.mkdirSync(shots, { recursive: true })
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  FAIL:', m); } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const realFetch = globalThis.fetch;
+const IMG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+globalThis.fetch = async (u, o) => {   // pretend store websites (the Worker fetches these when a link is pasted)
+  const url = new URL(typeof u === 'string' ? u : u.url);
+  if (url.hostname === 'www.toyshop.ca' && url.pathname.startsWith('/img')) return new Response(IMG, { headers: { 'content-type': 'image/png' } });
+  if (url.hostname === 'www.toyshop.ca') return new Response(`<title>x</title><meta property="og:site_name" content="Toy Shop"><meta property="og:image" content="/img/lego.png"><script type="application/ld+json">{"@type":"Product","name":"Knight Fortress &amp; Dragons","offers":{"price":"129.99","priceCurrency":"CAD"}}</script>`, { headers: { 'content-type': 'text/html' } });
+  if (url.hostname === 'shop.meta.com') return new Response(`<meta name="twitter:title" content="Cozy Slippers"><meta property="product:price:amount" content="49.50">`, { headers: { 'content-type': 'text/html' } });
+  return realFetch(u, o);
+};
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
 
 async function run(width) {
@@ -176,9 +185,64 @@ async function run(width) {
   await J.click('#toastAct');
   ok(await J.isVisible('.gift:has-text("Puzzle")'), 'undo delete');
 
+  // ===== v2: wish lists, pasted links, return-by =====
+  await L.click('[data-tab=wishes]');
+  ok(await L.isVisible('text=No wishes yet'), 'empty wish list');
+  await L.click('#fab');
+  await L.waitForSelector('#wiName');
+  await L.focus('#wiName');
+  await L.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'https://www.toyshop.ca/lego-castle?ref=x'); document.querySelector('#wiName').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await L.waitForFunction(() => document.querySelector('#wiName') && document.querySelector('#wiName').value.includes('Knight Fortress'), null, { timeout: 8000 }).then(() => ok(true, 'paste link fills wish name'), () => ok(false, 'paste link fills wish name'));
+  ok((await L.inputValue('#wCost')) === '129.99', 'paste link fills price');
+  ok((await L.inputValue('#wStore')) === 'Toy Shop', 'paste link fills store');
+  ok(await L.isVisible('.photos .ph img'), 'paste link adds picture');
+  ok((await L.inputValue('#eLink')).includes('toyshop.ca'), 'link kept');
+  ok(await L.isVisible('.chip.on:has-text("Leslie")'), 'wish defaults to me');
+  await L.screenshot({ path: path.join(shots, `wish-editor-${width}.png`) });
+  await L.click('[data-act=wsave]');
+  ok(await L.isVisible('.gift.wish:has-text("Knight Fortress")'), 'wish listed');
+  await syncNow(L); await syncNow(J);
+  await J.click('[data-tab=wishes]');
+  ok(await J.isVisible('.gift.wish:has-text("Knight Fortress") >> text=Add to gifts'), 'Jeff sees Leslie wish with Add to gifts');
+  await J.click('.gift.wish:has-text("Knight Fortress") [data-act=wmove]');
+  await J.waitForSelector('#eName');
+  ok((await J.inputValue('#eName')).includes('Knight Fortress &'), 'wish moved into gift editor');
+  ok((await J.inputValue('#eCost')) === '129.99', 'price carried over');
+  ok(await J.isVisible('#eFor .chip.on >> text=Leslie'), 'for Leslie');
+  ok(await J.isVisible('text=Keep it secret from Leslie'), 'secret offered for wish gift');
+  await J.waitForSelector('#ePhotos .ph img');
+  await J.click('[data-act=esave]');
+  ok(await J.isVisible('.gift.wish:has-text("Knight Fortress") >> text=You have it'), 'wish marked as taken for Jeff');
+  await J.screenshot({ path: path.join(shots, `wishes-jeff-${width}.png`) });
+  await syncNow(J); await syncNow(L); await L.waitForTimeout(200);
+  ok(await L.isVisible('.gift.wish:has-text("Knight Fortress")'), 'Leslie still sees her wish');
+  ok(!/has it|You have it|Already on a gift list/.test(await L.innerText('#app')), 'Leslie cannot tell it was taken');
+  await L.click('[data-tab=gifts]');
+  ok(!(await giftNames(L)).some(n => n.includes('Knight Fortress')), 'the real gift stays hidden from Leslie');
+  // paste link into a gift with the Fill in button
+  await J.click('[data-tab=gifts]');
+  await J.click('#fab');
+  await J.fill('#eLink', 'https://shop.meta.com/cozy');
+  await J.click('[data-act=eunfurl]');
+  await J.waitForFunction(() => document.querySelector('#eName') && document.querySelector('#eName').value === 'Cozy Slippers', null, { timeout: 8000 }).then(() => ok(true, 'Fill in button fills gift'), () => ok(false, 'Fill in button fills gift'));
+  ok((await J.inputValue('#eCost')) === '49.5', 'gift price from link');
+  await J.click('[data-act=close]');
+  // return-by alert
+  await J.click('.gift:has-text("Lego castle")');
+  ok(await J.isVisible('text=Return by (optional)'), 'return box shows for bought gift');
+  await J.click('[data-act=eret][data-id="14"]');
+  ok((await J.inputValue('#eReturn')) !== '', 'return date set by 14d');
+  await J.click('[data-act=esave]');
+  ok(await J.isVisible('text=Return coming up'), 'return banner');
+  ok(await J.isVisible('.gift:has-text("Lego castle") >> text=Return by'), 'return tag on card');
+  await J.screenshot({ path: path.join(shots, `returns-${width}.png`) });
+  await J.click('[data-act=returns]');
+  await J.click('[data-act=rkeep]');
+  ok(!(await J.isVisible('text=Return coming up')), 'keeping it clears the banner');
+
   // settings: version, update check
   await J.click('[data-tab=settings]');
-  ok((await J.textContent('#ver')).trim() === 'pp-dec09-t1' || /\S/.test(await J.textContent('#ver')), 'version shown');
+  ok((await J.textContent('#ver')).trim() === JSON.parse(fs.readFileSync(path.join(here, '../claude/app-source/version.json'), 'utf8')).build, 'version shown matches build');
   await J.screenshot({ path: path.join(shots, `settings-${width}.png`) });
   // pretend the server has a newer build: update banner
   await J.route('**/api/health*', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, build: 'pp-newer' }) }));

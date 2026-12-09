@@ -1,19 +1,32 @@
 // Server tests: run the real Worker code (claude/workers/loader.txt) against an SQLite stand-in.
 // node tests/server.test.mjs
 import { start } from './devserver.mjs';
+import fs from 'fs';
+const BUILD = JSON.parse(fs.readFileSync(new URL('../claude/app-source/version.json', import.meta.url))).build;
+// pretend store websites for the pasted-link tests
+const realFetch = globalThis.fetch;
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+globalThis.fetch = async (u, o) => {
+  const url = new URL(typeof u === 'string' ? u : u.url);
+  if (url.hostname === 'www.toyshop.ca' && url.pathname.startsWith('/img')) return new Response(PNG, { headers: { 'content-type': 'image/png' } });
+  if (url.hostname === 'www.toyshop.ca') return new Response(`<html><head><title>ignored</title><meta property="og:site_name" content="Toy Shop"><meta property="og:image" content="/img/lego.png"><script type="application/ld+json">{"@type":"Product","name":"LEGO Castle &amp; Knights","offers":{"@type":"Offer","price":"129.99","priceCurrency":"CAD"}}</script></head></html>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  if (url.hostname === 'shop.meta.com') return new Response(`<meta name="twitter:title" content="Cozy Slippers"><meta property="product:price:amount" content="49.50">`, { headers: { 'content-type': 'text/html' } });
+  if (url.hostname === 'blocked.example.com') return new Response('no', { status: 503, headers: { 'content-type': 'text/html' } });
+  return realFetch(u, o);
+};
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL:', m); } };
 const s = await start();
 const call = async (path, body, key, ip) => { const r = await fetch(s.base + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-PP-Key': key || '', 'X-Test-Ip': ip || '10.0.0.1' }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, j: await r.json().catch(() => null), r }; };
 
 // health and pages
-let h = await call('/api/health'); ok(h.j.ok && h.j.build === 'pp-dec09-t1' && h.j.loader, 'health build');
+let h = await call('/api/health'); ok(h.j.ok && h.j.build === BUILD && h.j.loader, 'health build');
 let p = await fetch(s.base + '/'); const et = p.headers.get('etag'); ok(p.status === 200 && (await p.text()).includes('PresentPulse'), 'home page');
 ok(p.headers.get('x-frame-options') === 'DENY', 'no framing');
 p = await fetch(s.base + '/', { headers: { 'If-None-Match': et } }); ok(p.status === 304, 'etag 304');
 p = await fetch(s.base + '/j/ABC234'); ok(p.status === 200, '/j/ link page');
 for (const u of ['/sw.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']) { p = await fetch(s.base + u); ok(p.status === 200, u); }
-ok((await (await fetch(s.base + '/sw.js')).text()).includes("presentpulse-pp-dec09-t1"), 'sw cache name = build');
+ok((await (await fetch(s.base + '/sw.js')).text()).includes("presentpulse-" + BUILD), 'sw cache name = build');
 
 // not signed in
 ok((await call('/api/sync', { since: 0 })).status === 401, 'sync needs key');
@@ -112,6 +125,38 @@ let last; for (let i = 0; i < 12; i++) last = await call('/api/family/create', {
 ok(last.status === 429, 'create rate limited');
 ok((await call('/api/photo', { id: 'big', gift: 'x', data: 'data:image/jpeg;base64,' + 'A'.repeat(460000) }, J)).j.error === 'photo_too_big', 'photo size cap');
 ok((await call('/api/sync', { since: 0, changes: [{ id: 'gHuge', kind: 'gift', data: { id: 'gHuge', note: 'x'.repeat(13000), updated: 1 } }] }, J)).j.rejected.includes('gHuge'), 'record size cap');
+
+// wish lists: Leslie wishes, Jeff takes it; Leslie never learns
+r = await call('/api/sync', { since: 0, changes: [{ id: 'wBoots', kind: 'wish', data: { id: 'wBoots', name: 'Winter boots', for: 'pLes', cost: 120, updated: 8000 } }] }, L);
+ok(r.j.rows.find(x => x.id === 'wBoots').data.by === lesId, 'wish saved with author');
+r = await call('/api/sync', { since: 0 }, J);
+ok(r.j.rows.find(x => x.id === 'wBoots').data.name === 'Winter boots', 'Jeff sees Leslie wish');
+await call('/api/sync', { since: 0, changes: [{ id: 'wBoots', kind: 'wish', data: { id: 'wBoots', name: 'Winter boots', for: 'pLes', cost: 120, claimedBy: jeffId, claimedGift: 'gBoots', updated: 8100 } }] }, J);
+r = await call('/api/sync', { since: 0 }, J);
+ok(r.j.rows.find(x => x.id === 'wBoots').data.claimedBy === jeffId, 'Jeff sees his claim');
+r = await call('/api/sync', { since: 0 }, L);
+const lw = r.j.rows.find(x => x.id === 'wBoots').data;
+ok(lw && !lw.claimedBy && !lw.claimedGift, 'Leslie does not see the claim');
+await call('/api/sync', { since: 0, changes: [{ id: 'wBoots', kind: 'wish', data: { ...lw, note: 'size 8', updated: 8200 } }] }, L);
+r = await call('/api/sync', { since: 0 }, J);
+const jw = r.j.rows.find(x => x.id === 'wBoots').data;
+ok(jw.note === 'size 8' && jw.claimedBy === jeffId, 'Leslie edit keeps Jeff claim');
+await call('/api/sync', { since: 0, changes: [{ id: 'wHat', kind: 'wish', data: { id: 'wHat', name: 'Hat', for: 'pEmma', claimedBy: jeffId, updated: 8300 } }] }, L);
+r = await call('/api/sync', { since: 0 }, J);
+ok(!r.j.rows.find(x => x.id === 'wHat').data.claimedBy, 'cannot claim for someone else');
+
+// pasted store link
+r = await call('/api/unfurl', { url: 'https://www.toyshop.ca/lego-castle' }, J);
+ok(r.j.ok && r.j.name === 'LEGO Castle & Knights' && r.j.price === 129.99 && r.j.store === 'Toy Shop' && r.j.currency === 'CAD', 'link fills name, price, store: ' + JSON.stringify({ ...r.j, image: !!r.j.image }));
+ok(/^data:image\/png;base64,/.test(r.j.image || ''), 'link brings the picture');
+r = await call('/api/unfurl', { url: 'https://shop.meta.com/x' }, J);
+ok(r.j.name === 'Cozy Slippers' && r.j.price === 49.5 && r.j.store === 'meta.com', 'meta tags read');
+r = await call('/api/unfurl', { url: 'https://blocked.example.com/x' }, J);
+ok(r.j.ok && r.j.partial && r.j.store === 'blocked.example.com', 'blocked store: partial, keeps link');
+for (const bad of ['http://localhost/x', 'http://192.168.1.1/', 'ftp://x.com/a', 'https://user:pw@x.com/', 'javascript:alert(1)', 'http://intranet/']) {
+  r = await call('/api/unfurl', { url: bad }, J); ok(r.j.error === 'bad_link', 'refused ' + bad);
+}
+ok((await call('/api/unfurl', { url: 'https://www.toyshop.ca/' })).status === 401, 'unfurl needs sign in');
 
 // admin
 for (let i = 0; i < 5; i++) await fetch(s.base + '/admin/upload', { method: 'POST', headers: { 'X-Admin': 'nope', 'X-Test-Ip': '10.5.5.5' }, body: '{}' });

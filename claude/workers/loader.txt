@@ -3,7 +3,7 @@
 // and runs the small sync server that keeps Jeff's and Leslie's phones in step.
 
 /* ===== Settings (plain values, safe to change) ===== */
-const LOADER = 'L1';                 // loader version, shown at /api/health
+const LOADER = 'L2';                 // loader version, shown at /api/health
 const APP_KIND = 'presentpulse';     // an app file for another app is refused
 const MAX_MEMBERS = 8;               // people (phones' owners) per family list
 const MAX_DEVICES = 20;              // phones and computers per family list
@@ -13,7 +13,9 @@ const MAX_PHOTO_BYTES = 450000;      // one photo (the app shrinks photos to abo
 const MAX_ITEMS = 20000;             // records per family list
 const MAX_PHOTOS = 4000;             // photos per family list
 const PAGE = 400;                    // records sent back per sync call
-const LIMITS = { create: [10, 30], join: [20, 60], peek: [40, 120] };   // per network: [per hour, per day]
+const LIMITS = { create: [10, 30], join: [20, 60], peek: [40, 120], unfurl: [60, 300] };   // per network (unfurl: per family): [per hour, per day]
+const UNFURL_PAGE_BYTES = 1500000;   // store page read when a link is pasted
+const UNFURL_IMAGE_BYTES = 3000000;  // product picture fetched for a pasted link
 // Secret: ADMIN_PASSWORD (for the /admin backup upload page). Wrong guesses lock out only that network.
 
 /* ===== App file loader (from the github-auto-updater pattern) ===== */
@@ -134,6 +136,12 @@ function viewGift(g, me, person) {
   return { id: g.id, gone: true, updated: g.updated };
 }
 const isSecretFrom = (g, me, person) => !!(g && !g.deleted && g.secretFor && g.secretFor === person && g.by !== me);
+/* Wish lists: everyone sees every wish, but the person who wished never learns that someone "took" it. */
+const wishClaimHidden = (w, me, person) => !!(w && w.claimedBy && w.claimedBy !== me && w.for === person);
+function viewWish(w, me, person) {
+  if (!wishClaimHidden(w, me, person)) return w;
+  const c = Object.assign({}, w); delete c.claimedBy; delete c.claimedGift; return c;
+}
 
 /* ===== API ===== */
 async function api(request, env, url) {
@@ -228,7 +236,7 @@ async function api(request, env, url) {
       const cnt = await db.prepare('SELECT COUNT(*) AS n FROM items WHERE hh = ?1').bind(hh).first();
       for (const ch of changes) {
         const d = ch && ch.data, id = clean(ch && ch.id, 24), kind = ch && ch.kind;
-        if (!id || !/^[a-z0-9]+$/i.test(id) || !d || typeof d !== 'object' || !['gift', 'person'].includes(kind)) { rejected.push(id); continue; }
+        if (!id || !/^[a-z0-9]+$/i.test(id) || !d || typeof d !== 'object' || !['gift', 'person', 'wish'].includes(kind)) { rejected.push(id); continue; }
         const txt = JSON.stringify(d);
         if (txt.length > MAX_ITEM_BYTES) { rejected.push(id); continue; }
         const ex = await db.prepare('SELECT kind, data FROM items WHERE hh = ?1 AND id = ?2').bind(hh, id).first();
@@ -247,6 +255,11 @@ async function api(request, env, url) {
           }
         }
         if (kind === 'person' && old && old.member) d.member = old.member;
+        if (kind === 'wish') {
+          d.by = old ? old.by : me;
+          if (old && wishClaimHidden(old, me, person)) { d.claimedBy = old.claimedBy; d.claimedGift = old.claimedGift || ''; }   // the wisher never sees or undoes a claim
+          else if (d.claimedBy && d.claimedBy !== me && (!old || old.claimedBy !== d.claimedBy)) d.claimedBy = old ? old.claimedBy || '' : '';   // only claim for yourself
+        }
         await putItem(db, hh, id, kind, d);
       }
     }
@@ -255,6 +268,7 @@ async function api(request, env, url) {
     const out = rows.map(r => {
       let d = JSON.parse(r.data);
       if (r.kind === 'gift') d = viewGift(d, me, person);
+      if (r.kind === 'wish') d = viewWish(d, me, person);
       return { id: r.id, kind: r.kind, data: d };
     });
     const seq = rows.length ? rows[rows.length - 1].seq : since;
@@ -262,6 +276,10 @@ async function api(request, env, url) {
     return json({ ok: true, seq, more: rows.length === PAGE, rows: out, rejected, me, ...f, now: Date.now() });
   }
 
+  if (p === '/api/unfurl' && request.method === 'POST') {
+    if (await limited(db, hh, 'unfurl')) return err('slow_down', 429);
+    return json(await unfurl(clean(body.url, 2000)));
+  }
   if (p === '/api/photo' && request.method === 'POST') {
     const id = clean(body.id, 24), gift = clean(body.gift, 24), data = String(body.data || '');
     if (!/^[a-z0-9]+$/i.test(id) || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) return err('bad_photo');
@@ -277,12 +295,94 @@ async function api(request, env, url) {
   if (pm && request.method === 'GET') {
     const ph = await db.prepare('SELECT gift, by, data FROM photos WHERE hh = ?1 AND id = ?2').bind(hh, pm[1]).first();
     if (!ph) return err('not_found', 404);
-    const g = await db.prepare("SELECT data FROM items WHERE hh = ?1 AND id = ?2 AND kind = 'gift'").bind(hh, ph.gift).first();
-    if (g ? isSecretFrom(JSON.parse(g.data), me, person) : ph.by !== me) return err('not_found', 404);
+    const g = await db.prepare("SELECT kind, data FROM items WHERE hh = ?1 AND id = ?2").bind(hh, ph.gift).first();
+    if (g ? (g.kind === 'gift' && isSecretFrom(JSON.parse(g.data), me, person)) : ph.by !== me) return err('not_found', 404);
     const m = ph.data.match(/^data:([^;]+);base64,(.*)$/);
     return new Response(b64bytes(m[2]), { headers: { ...SEC, 'Content-Type': m[1], 'Cache-Control': 'private, max-age=31536000, immutable' } });
   }
   return err('not_found', 404);
+}
+
+/* Pasted store link: read the page's title, picture, price and store name (best effort; some stores block this). */
+function safeUrl(u) {
+  let x; try { x = new URL(u); } catch (e) { return null; }
+  if (!/^https?:$/.test(x.protocol) || x.username || x.password) return null;
+  const h = x.hostname.toLowerCase();
+  if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || !h.includes('.') || /^[\d.]+$/.test(h) || h.includes(':')) return null;
+  return x;
+}
+async function readCapped(res, cap) {
+  const rd = res.body.getReader(), parts = []; let n = 0;
+  while (true) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > cap) { try { await rd.cancel(); } catch (e) {} break; } parts.push(value); }
+  const out = new Uint8Array(Math.min(n, cap)); let o = 0; for (const p of parts) { out.set(p.subarray(0, Math.min(p.length, out.length - o)), o); o += p.length; if (o >= out.length) break; }
+  return out;
+}
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+function decodeHtml(s) {
+  return String(s || '').replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+}
+function metaTag(html, names) {
+  const tags = html.match(/<meta\b[^>]*>/gi) || [];
+  const attr = (t, a) => { const m = t.match(new RegExp('\\b' + a + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i')); return m ? (m[1] ?? m[2] ?? m[3]) : null; };
+  for (const n of names) for (const t of tags) {
+    const k = (attr(t, 'property') || attr(t, 'name') || attr(t, 'itemprop') || '').toLowerCase();
+    if (k === n) { const c = attr(t, 'content'); if (c && c.trim()) return decodeHtml(c); }
+  }
+  return '';
+}
+function jsonLdProduct(html) {
+  const out = {}; const re = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi; let m;
+  const visit = o => {
+    if (!o || typeof o !== 'object' || out.done) return;
+    if (Array.isArray(o)) return o.forEach(visit);
+    const t = [].concat(o['@type'] || []).join(' ');
+    if (/Product/i.test(t)) {
+      out.name = out.name || o.name;
+      const im = [].concat(o.image || [])[0]; out.image = out.image || (typeof im === 'string' ? im : im && (im.url || im.contentUrl));
+      const of = [].concat(o.offers || [])[0];
+      if (of) { const p = of.price ?? of.lowPrice ?? (of.priceSpecification && of.priceSpecification.price); if (p != null && out.price == null) out.price = p; out.currency = out.currency || of.priceCurrency; }
+      out.done = true; return;
+    }
+    if (o['@graph']) visit(o['@graph']);
+  };
+  while ((m = re.exec(html))) { try { visit(JSON.parse(m[1].trim())); } catch (e) {} }
+  return out;
+}
+async function unfurl(raw) {
+  const u = safeUrl(raw); if (!u) return { ok: false, error: 'bad_link' };
+  const out = { ok: true, url: u.href, store: '', name: '', price: null, currency: '', image: '' };
+  out.store = u.hostname.replace(/^(www|m|shop|store)\./, '');
+  let html = '';
+  try {
+    const r = await fetch(u.href, { headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en-CA,en;q=0.9' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+    if (!r.ok || !/html/i.test(r.headers.get('content-type') || '')) return Object.assign(out, { partial: true, why: 'page_' + r.status });
+    html = new TextDecoder().decode(await readCapped(r, UNFURL_PAGE_BYTES));
+  } catch (e) { return Object.assign(out, { partial: true, why: 'page_unreachable' }); }
+  const ld = jsonLdProduct(html);
+  const title = ld.name || metaTag(html, ['og:title', 'twitter:title']) || decodeHtml((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+  out.name = decodeHtml(title).replace(/\s*[|\-–:]\s*(Amazon\.[a-z.]+|Walmart\.ca|Best Buy Canada|Canadian Tire|Indigo|Target|Etsy)\s*$/i, '').slice(0, 120);
+  const site = metaTag(html, ['og:site_name', 'application-name']); if (site) out.store = site.slice(0, 60);
+  let price = ld.price != null ? ld.price : metaTag(html, ['product:price:amount', 'og:price:amount', 'price', 'twitter:data1']);
+  price = parseFloat(String(price || '').replace(/[^0-9.,]/g, '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.'));
+  if (isFinite(price) && price > 0 && price < 100000) out.price = Math.round(price * 100) / 100;
+  out.currency = (ld.currency || metaTag(html, ['product:price:currency', 'og:price:currency']) || '').slice(0, 3).toUpperCase();
+  let img = ld.image || metaTag(html, ['og:image:secure_url', 'og:image', 'twitter:image', 'twitter:image:src']);
+  if (img) {
+    try {
+      const iu = safeUrl(new URL(decodeHtml(img), u.href).href);
+      if (iu) {
+        const r = await fetch(iu.href, { headers: { 'User-Agent': UA, Accept: 'image/*', Referer: u.href }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+        const ct = (r.headers.get('content-type') || '').split(';')[0].trim();
+        if (r.ok && /^image\/(jpeg|png|webp|gif|avif)$/.test(ct)) {
+          const b = await readCapped(r, UNFURL_IMAGE_BYTES + 1);
+          if (b.length <= UNFURL_IMAGE_BYTES) { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); out.image = 'data:' + ct + ';base64,' + btoa(s); }
+        }
+      }
+    } catch (e) {}
+  }
+  if (!out.name && !out.image) out.partial = true;
+  return out;
 }
 
 /* Calendar file: opening it on a phone offers "Add to Calendar". */

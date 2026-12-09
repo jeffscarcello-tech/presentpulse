@@ -1,6 +1,6 @@
 # PresentPulse status
 
-Updated 2026-12-09 (first chat).
+Updated 2026-12-09 (first chat, v2).
 
 ## Installed
 - TEST site: https://presentpulsetest.jeffscarcello.workers.dev (Worker `presentpulsetest`, loader L1)
@@ -11,13 +11,14 @@ Updated 2026-12-09 (first chat).
 - LIVE site: not made yet. Needs Jeff's yes.
 
 ## Newest files
-- App build: pp-dec09-t1 (label: First version) in test/app.json
+- App build: pp-dec09-t2 (label: Wish lists, store links, return-by alerts) in test/app.json. Needs loader L2.
 - App source: claude/app-source/src (build with build.mjs)
-- Site Worker source: claude/workers/loader.txt (deployed, SHA-256 393336e7...e536)
+- Site Worker source: claude/workers/loader.txt = L2, NOT deployed yet (waiting on Jeff's yes). Deployed copy is L1 (SHA-256 393336e7...e536).
 - Updater source: claude/workers/updater.txt (deployed, SHA-256 5dc7d3a1...ef4d)
-- Tests: tests/server.test.mjs (50 checks), tests/browser.test.mjs (45 checks per size, 390 and 1280 px), tests/qr.test.cjs
+- Tests: tests/server.test.mjs (67 checks), tests/browser.test.mjs (69 checks per size, 390 and 1280 px), tests/qr.test.cjs
 
 ## Waiting on Jeff
+- Yes to upload site Worker L2 to presentpulsetest (wish lists and store links need it).
 - Make the GitHub repo public (Settings, Danger Zone, Change visibility) so the updater can install builds. Until then the site shows "Almost ready".
 - Optional: add the GitHub webhook for instant installs (steps in README).
 - Confirm the Report a problem address presentpulse@shotpulse.app reaches his inbox.

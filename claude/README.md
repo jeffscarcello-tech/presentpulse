@@ -15,11 +15,14 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - Secret gifts: if a gift is for someone who uses the app, the giver picks Show a fake (decoy name such as "A lump of coal"), Hide it, or Not secret. The server never sends the real gift, price, store, note or photos to that person; they get only the fake name (or nothing). Only the giver can change it. Fake gifts do not count in totals.
 - Costs of a gift for several people are split evenly between them for the per-person totals.
 - Years: each gift has a Christmas year. Unbought gifts from earlier years can be brought forward (banner). "Save for later" moves a gift to the Later tab.
+- Wish lists (Wishes tab): anyone adds wishes for any person (record kind `wish`). "Add to gifts" opens the gift editor filled from the wish (photos copied) and marks the wish `claimedBy` the giver. The server never sends the claim to the person who wished, and keeps the claim when they edit the wish.
+- Store links: paste a link into the name or link box (or tap Fill in). The server (/api/unfurl, signed-in only, 60 an hour per family) reads the page's product name, price, store and picture (JSON-LD Product, og/twitter/product meta tags). Some big stores block this; the link is still saved.
+- Return-by: bought gifts get a Return by date (quick 14/30/90 days from the bought date). A red banner shows returns due within 14 days; Keeping it or Returned it clears it. Returned gifts no longer count in totals. Return dates are listed under Later > Coming up and can go to the calendar.
 - Reminders: title + date on a gift, listed under Later > Coming up, with Add to my calendar (/api/ics file) and Google Calendar.
 
 ## Server (claude/workers/loader.txt)
 - Serves the app from D1 (appmeta `cur`, chunks in apppart), `/api/health` {build, loader, updater}, `/admin` backup upload (secret ADMIN_PASSWORD, 5 wrong tries lock that network for an hour).
-- API: /api/family/create, /peek, /join, /invite, /rename, /leave, /api/sync, /api/photo, /api/photo/<id>, /api/ics.
+- API: /api/family/create, /peek, /join, /invite, /rename, /leave, /api/sync (kinds gift, person, wish), /api/photo, /api/photo/<id>, /api/unfurl, /api/ics.
 - Limits are named constants at the top of the file.
 
 ## Updates
@@ -32,7 +35,8 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - `JSQR=<path to jsqr> node tests/qr.test.cjs`: QR codes decode.
 
 ## Ideas (not built)
-Budget per person, gift receipt / return-by alerts, wish lists each person can share, a link from a store page (paste URL fills name and photo), "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
+Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-09 pp-dec09-t2 + loader L2: shared wish lists that move onto the gift list (claim hidden from the wisher), paste a store link to fill in a gift or wish, return-by dates with alert banner, Keeping it / Returned it.
 - 2026-12-09 pp-dec09-t1: first version. Family list with invite code/QR, gifts with people, cost split, photos, receipt, store, note, reminder + calendar, status, Christmas/Santa/Stocking, save for later, bring forward from past years, secret gifts with funny fakes, totals per person, backup/restore, update check, report a problem, dark mode, snow.

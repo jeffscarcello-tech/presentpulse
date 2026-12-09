@@ -14,7 +14,7 @@ const EMOJIS = ['', '🎅', '🤶', '🧝', '⛄', '🦌', '🐧', '🧸', '🎄
 const COLORS = ['#b3202a', '#1e6b3c', '#c98a12', '#2b5d9b', '#7b3fa0', '#c2185b', '#00796b', '#6d4c41'];
 
 /* ---------- state ---------- */
-const blank = () => ({ key: '', me: '', hh: null, members: [], seq: 0, gifts: {}, people: {}, queue: {}, photoQ: {}, ui: { tab: 'gifts', year: thisYear(), person: '', status: 'all', q: '', carryOff: {} }, prefs: { snow: true, theme: 'auto', lastFor: [] } });
+const blank = () => ({ key: '', me: '', hh: null, members: [], seq: 0, gifts: {}, people: {}, wishes: {}, queue: {}, photoQ: {}, ui: { tab: 'gifts', year: thisYear(), person: '', status: 'all', q: '', carryOff: {} }, prefs: { snow: true, theme: 'auto', lastFor: [] } });
 let S = blank();
 try { const t = JSON.parse(localStorage.getItem(LS) || 'null'); if (t) S = Object.assign(blank(), t, { ui: Object.assign(blank().ui, t.ui), prefs: Object.assign(blank().prefs, t.prefs) }); } catch (e) {}
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('Phone storage is full'); } };
@@ -24,6 +24,12 @@ const people = () => Object.values(S.people).filter(p => !p.deleted).sort((a, b)
 const personName = id => (S.people[id] && !S.people[id].deleted) ? S.people[id].name : 'Someone';
 const gifts = () => Object.values(S.gifts).filter(g => !g.deleted && !g.gone);
 const appPerson = p => p && (p.member || p.app);
+const boxOf = kind => kind === 'gift' ? S.gifts : kind === 'wish' ? S.wishes : kind === 'person' ? S.people : null;
+const wishes = () => Object.values(S.wishes).filter(w => !w.deleted);
+const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const addDays = (iso, n) => { const d = new Date((iso || today()) + 'T12:00'); d.setDate(d.getDate() + n); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const daysUntil = iso => Math.round((new Date(iso + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
+const isUrl = s => /^https?:\/\/\S+\.\S+/i.test(String(s || '').trim());
 
 /* ---------- small UI helpers ---------- */
 function money(n) { n = Number(n) || 0; return '$' + n.toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
@@ -124,13 +130,13 @@ function pillText() {
 }
 function change(kind, rec) {
   rec.updated = Math.max(Date.now(), (Number(rec.updated) || 0) + 1);
-  (kind === 'gift' ? S.gifts : S.people)[rec.id] = rec;
+  boxOf(kind)[rec.id] = rec;
   S.queue[rec.id] = kind; save(); setNet(net); soon();
 }
 function soon(ms = 250) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms); }
 function schedule() { clearTimeout(syncTimer); if (!S.key || document.hidden || net === 'signedout') return; syncTimer = setTimeout(sync, failN ? 60000 : 10000); }
 function applyRow(r) {
-  const box = r.kind === 'gift' ? S.gifts : r.kind === 'person' ? S.people : null; if (!box) return false;
+  const box = boxOf(r.kind); if (!box) return false;
   const d = r.data, loc = box[r.id];
   if (d.gone) { if (!loc) return false; delete box[r.id]; delete S.queue[r.id]; return true; }
   if (loc && S.queue[r.id] && Number(loc.updated) > Number(d.updated)) return false;
@@ -146,12 +152,12 @@ async function sync() {
     if (fullResync) { S.seq = 0; fullResync = false; }
     for (let round = 0; round < 12; round++) {
       const ids = Object.keys(S.queue).slice(0, 150);
-      const changes = ids.map(id => ({ id, kind: S.queue[id], data: (S.queue[id] === 'gift' ? S.gifts : S.people)[id] })).filter(c => c.data);
+      const changes = ids.map(id => ({ id, kind: S.queue[id], data: (boxOf(S.queue[id]) || {})[id] })).filter(c => c.data);
       const sent = {}; changes.forEach(c => { sent[c.id] = c.data.updated; });
       ids.forEach(id => { if (!sent[id]) delete S.queue[id]; });
       const res = await api('/api/sync', { since: S.seq, changes });
       if (!res.ok) throw new Error(res.error || 'sync');
-      for (const id in sent) { const box = S.queue[id] === 'gift' ? S.gifts : S.people; if (box[id] && box[id].updated === sent[id]) delete S.queue[id]; }
+      for (const id in sent) { const box = boxOf(S.queue[id]) || {}; if (box[id] && box[id].updated === sent[id]) delete S.queue[id]; }
       if ((res.rejected || []).length) { res.rejected.forEach(id => delete S.queue[id]); fullResync = true; }
       for (const r of res.rows) if (applyRow(r)) changed = true;
       S.seq = res.seq;
@@ -178,6 +184,7 @@ function totals(y) {
     const f = (g.for || []).length ? g.for : ['_none'];
     n++;
     if (g.fake) { f.forEach(p => { (by[p] = by[p] || { spent: 0, planned: 0, n: 0 }).n++; }); continue; }
+    if (g.returned) { n--; continue; }
     const c = Number(g.cost) || 0, share = c / f.length, bought = g.status !== 'list';
     planned += c; if (bought) spent += c;
     f.forEach(p => { const t = by[p] = by[p] || { spent: 0, planned: 0, n: 0 }; t.n++; t.planned += share; if (bought) t.spent += share; });
@@ -202,7 +209,7 @@ function render() {
   setNet(net);
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.ui.tab));
   $('#fab').hidden = S.ui.tab === 'settings';
-  const v = { gifts: giftsView, people: peopleView, later: laterView, settings: settingsView }[S.ui.tab] || giftsView;
+  const v = { gifts: giftsView, wishes: wishesView, people: peopleView, later: laterView, settings: settingsView }[S.ui.tab] || giftsView;
   $('#app').innerHTML = v();
   hydratePhotos($('#app'));
 }
@@ -237,8 +244,11 @@ function giftCard(g) {
   let secret = '';
   if (g.fake) secret = `<span class="tagx sh">🤫 top secret</span>`;
   else if (g.secretFor && mine) secret = `<span class="tagx sh">🤫 ${esc(personName(g.secretFor))} sees ${g.secretMode === 'hide' ? 'nothing' : '“' + esc(g.decoy || 'A lump of coal') + '”'}</span>`;
-  const rem = g.remDate ? `<span class="tagx">📅 ${esc(g.remTitle || 'Reminder')} ${esc(fmtDate(g.remDate))}</span>` : '';
-  return `<div class="gift s-${g.status}" data-act="open" data-id="${g.id}">
+  let rem = g.remDate ? `<span class="tagx">📅 ${esc(g.remTitle || 'Reminder')} ${esc(fmtDate(g.remDate))}</span>` : '';
+  if (g.returned) rem += `<span class="tagx">↩ Returned</span>`;
+  else if (g.returnBy && !g.kept) { const dd = daysUntil(g.returnBy); rem += `<span class="tagx ${dd <= 7 ? 'due' : ''}">↩ Return by ${esc(fmtDate(g.returnBy))}${dd >= 0 && dd <= 14 ? ' (' + (dd === 0 ? 'today' : dd + 'd') + ')' : dd < 0 ? ' (passed)' : ''}</span>`; }
+  if (g.link && !g.fake) rem += `<a class="tagx lnk" href="${esc(g.link)}" target="_blank" rel="noopener" data-act="link">🔗 Link</a>`;
+  return `<div class="gift s-${g.status}${g.returned ? ' returned' : ''}" data-act="open" data-id="${g.id}">
     ${thumb}
     <div class="gmain"><div class="gname">${g.type !== 'xmas' ? `<span title="${t.n}">${t.e}</span> ` : ''}${esc(g.name || 'Gift')}</div>
       <div class="gsub">for ${esc(forTxt)}${g.store ? ' · ' + esc(g.store) : ''}</div>
@@ -263,6 +273,7 @@ function giftsView() {
   const others = S.members.filter(m => m.id !== S.me).length;
   return `
   ${!others && !S.ui.inviteOff ? `<div class="banner gold"><b>🎄 Invite your partner</b><span>Share the list so you both see gifts update live.</span><div class="row"><button class="btn primary" data-act="invite">Invite</button><button class="btn ghost" data-act="inviteOff">Later</button></div></div>` : ''}
+  ${returnsBanner()}
   ${showCarry ? `<div class="banner"><b>${carry.length} gift${carry.length > 1 ? 's' : ''} from past years never got bought</b><span>Bring them onto the ${y} list?</span><div class="row"><button class="btn green" data-act="carry">Pick gifts</button><button class="btn ghost" data-act="carryOff">No thanks</button></div></div>` : ''}
   <div class="sum">
     <div><b>${money(pt.spent)}</b><span>spent</span></div>
@@ -279,6 +290,19 @@ function giftsView() {
   </div>
   <div class="search"><input id="q" class="inp" type="search" placeholder="🔍 Search gifts" value="${esc(S.ui.q)}"></div>
   <div class="list">${list.length ? list.map(giftCard).join('') : emptyGifts()}</div>`;
+}
+function dueReturns() { return gifts().filter(g => g.returnBy && !g.kept && !g.returned && !g.fake && daysUntil(g.returnBy) <= 14 && daysUntil(g.returnBy) >= -3).sort((a, b) => a.returnBy.localeCompare(b.returnBy)); }
+function returnsBanner() {
+  const L = dueReturns(); if (!L.length) return '';
+  const g = L[0], dd = daysUntil(g.returnBy);
+  return `<div class="banner red"><b>↩ ${L.length === 1 ? 'Return coming up' : L.length + ' returns coming up'}</b><span>${esc(g.name)}: return by ${esc(fmtDate(g.returnBy))}${dd === 0 ? ' (today!)' : dd < 0 ? ' (date passed)' : ' (' + dd + ' day' + (dd === 1 ? '' : 's') + ')'}${L.length > 1 ? ' and ' + (L.length - 1) + ' more' : ''}</span><div class="row"><button class="btn primary" data-act="returns">See returns</button></div></div>`;
+}
+function returnsSheet() {
+  const L = dueReturns();
+  if (!L.length) return closeSheet();
+  openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Returns coming up</h2><span></span></div>
+  <div class="form">${L.map(g => { const dd = daysUntil(g.returnBy); return `<div class="card"><b>${esc(g.name)}</b><span class="muted small">for ${esc((g.for || []).map(personName).join(', ') || 'no one yet')}${g.store ? ' · ' + esc(g.store) : ''} · return by ${esc(fmtDate(g.returnBy))} ${dd === 0 ? '(today)' : dd < 0 ? '(passed)' : '(' + dd + ' days)'}</span>
+    <div class="row"><button class="btn green small" data-act="rkeep" data-id="${g.id}">Keeping it</button><button class="btn ghost small" data-act="rdone" data-id="${g.id}">Returned it</button><button class="btn ghost small" data-act="rcal" data-id="${g.id}">📅 Calendar</button></div></div>`; }).join('')}</div>`);
 }
 function emptyGifts() {
   if (S.ui.q || S.ui.status !== 'all') return `<div class="empty"><div class="big">🔍</div>Nothing matches.</div>`;
@@ -303,14 +327,16 @@ function peopleView() {
 
 function laterView() {
   const L = gifts().filter(g => g.later).sort((a, b) => b.updated - a.updated);
-  const rem = gifts().filter(g => g.remDate && g.remDate >= new Date().toISOString().slice(0, 10)).sort((a, b) => a.remDate.localeCompare(b.remDate)).slice(0, 12);
+  const rem = [];
+  gifts().forEach(g => { if (g.remDate && g.remDate >= today()) rem.push({ g, date: g.remDate, title: g.remTitle || 'Reminder', e: '📅' }); if (g.returnBy && !g.kept && !g.returned && g.returnBy >= addDays(today(), -3)) rem.push({ g, date: g.returnBy, title: 'Return by', e: '↩' }); });
+  rem.sort((a, b) => a.date.localeCompare(b.date)); rem.length = Math.min(rem.length, 15);
   return `<h2 class="h">💡 Saved for later</h2>
   <p class="muted small pad">Ideas for another time. Tap “Add to ${S.ui.year}” when it is time to buy.</p>
   <div class="list">${L.length ? L.map(g => `<div class="gift" data-act="open" data-id="${g.id}">${(g.photos || [])[0] ? `<img class="thumb" data-ph="${esc(g.photos[0])}" alt="">` : `<span class="thumb te">💡</span>`}
      <div class="gmain"><div class="gname">${esc(g.name)}</div><div class="gsub">for ${esc((g.for || []).map(personName).join(', ') || 'anyone')}${g.cost && !g.fake ? ' · ' + money(g.cost) : ''}</div></div>
      ${g.fake ? '' : `<button class="btn small green" data-act="unlater" data-id="${g.id}">Add to ${S.ui.year}</button>`}</div>`).join('') : `<div class="empty"><div class="big">💡</div>No saved ideas yet. In any gift, tap <b>Save for later</b>.</div>`}</div>
   <h2 class="h">📅 Coming up</h2>
-  <div class="list">${rem.length ? rem.map(g => `<div class="gift" data-act="open" data-id="${g.id}"><span class="thumb te">📅</span><div class="gmain"><div class="gname">${esc(g.remTitle || 'Reminder')}</div><div class="gsub">${esc(fmtDate(g.remDate))} · ${esc(g.name)}</div></div></div>`).join('') : `<div class="empty small">Warranty dates, event days and return-by dates show here.</div>`}</div>`;
+  <div class="list">${rem.length ? rem.map(x => `<div class="gift" data-act="open" data-id="${x.g.id}"><span class="thumb te">${x.e}</span><div class="gmain"><div class="gname">${esc(x.title)}</div><div class="gsub">${esc(fmtDate(x.date))} · ${esc(x.g.name)}</div></div></div>`).join('') : `<div class="empty small">Warranty dates, event days and return-by dates show here.</div>`}</div>`;
 }
 
 function settingsView() {
@@ -349,10 +375,87 @@ function openSheet(html, cls = '') {
   const sh = $('#sheet'); sh.className = 'sheet on ' + cls; $('#sheetBody').innerHTML = html; document.body.classList.add('noscroll');
   hydratePhotos(sh); const f = $('[autofocus]', sh); if (f && matchMedia('(pointer:fine)').matches) f.focus();
 }
-function closeSheet() { $('#sheet').className = 'sheet'; $('#sheetBody').innerHTML = ''; document.body.classList.remove('noscroll'); E = null; }
+function closeSheet() { $('#sheet').className = 'sheet'; $('#sheetBody').innerHTML = ''; document.body.classList.remove('noscroll'); E = null; W = null; }
 
 /* gift editor */
-let E = null;
+let E = null, W = null;
+
+/* ---------- wish lists ---------- */
+function wishesView() {
+  const me = myPerson(), f = S.ui.wperson || '';
+  let L = wishes(); if (f) L = L.filter(w => w.for === f);
+  const open = L.filter(w => !w.claimedBy || w.for === me), taken = L.filter(w => w.claimedBy && w.for !== me);
+  const sorter = (a, b) => personName(a.for).localeCompare(personName(b.for)) || (b.updated - a.updated);
+  open.sort(sorter); taken.sort(sorter);
+  return `<h2 class="h">🌟 Wish lists</h2>
+  <p class="muted small pad">Everyone adds what they would love. Tap <b>Add to gifts</b> to put a wish on your gift list. The person who wished never sees that it was picked.</p>
+  <div class="chips scroll">
+    <button class="chip ${!f ? 'on' : ''}" data-act="wfilter" data-id="">Everyone</button>
+    ${people().map(p => `<button class="chip ${f === p.id ? 'on' : ''}" data-act="wfilter" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}
+  </div>
+  <div class="list">${open.length ? open.map(wishCard).join('') : `<div class="empty"><div class="big">🌟</div>No wishes yet${f ? ' for ' + esc(personName(f)) : ''}. Tap the big <b>+</b> to add one. A store link fills in the rest.</div>`}</div>
+  ${taken.length ? `<h2 class="h">✓ Already on a gift list</h2><div class="list">${taken.map(wishCard).join('')}</div>` : ''}`;
+}
+function wishCard(w) {
+  const me = myPerson(), mine = w.for === me, ph = (w.photos || [])[0];
+  const thumb = ph ? `<img class="thumb" data-ph="${esc(ph)}" alt="">` : `<span class="thumb te">🌟</span>`;
+  const right = mine ? '' : w.claimedBy ? `<span class="tagx ok">✓ ${w.claimedBy === S.me ? 'You have it' : esc(memberName(w.claimedBy)) + ' has it'}</span>` : `<button class="btn small green" data-act="wmove" data-id="${w.id}">🎁 Add to gifts</button>`;
+  return `<div class="gift wish ${w.claimedBy && !mine ? 'taken' : ''}" data-act="wopen" data-id="${w.id}">${thumb}
+    <div class="gmain"><div class="gname">${esc(w.name)}</div><div class="gsub">${mine ? 'Your wish' : esc(personName(w.for)) + ' wishes'}${w.cost ? ' · ' + money(w.cost) : ''}${w.store ? ' · ' + esc(w.store) : ''}</div>
+    ${w.link || w.note ? `<div class="gtags">${w.link ? `<a class="tagx lnk" href="${esc(w.link)}" target="_blank" rel="noopener" data-act="link">🔗 Link</a>` : ''}${w.note ? `<span class="tagx">${esc(w.note.slice(0, 40))}${w.note.length > 40 ? '…' : ''}</span>` : ''}</div>` : ''}</div>
+    <div class="gright">${right}</div></div>`;
+}
+function editWish(id) {
+  const w = id ? S.wishes[id] : null;
+  const d = w ? JSON.parse(JSON.stringify(w)) : { id: 'w' + uid(), name: '', for: S.ui.wperson || myPerson(), link: '', cost: '', store: '', note: '', photos: [] };
+  d.photos = d.photos || [];
+  W = { isNew: !w, d }; drawWish();
+}
+function drawWish() {
+  const d = W.d, me = myPerson();
+  openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${W.isNew ? 'Add a wish' : 'Wish'}</h2><span></span></div>
+  <div class="form">
+    <input id="wiName" class="inp bigtxt" maxlength="120" placeholder="What would they love?" value="${esc(d.name)}" autofocus enterkeyhint="done">
+    ${linkRow(d)}
+    <div class="lbl">Whose wish?</div>
+    <div class="chips wrap">${people().map(p => `<button class="chip ${d.for === p.id ? 'on' : ''}" data-act="wfor" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}${p.id === me ? ' (me)' : ''}</button>`).join('')}</div>
+    <div class="two"><div><label class="lbl" for="wCost">About how much</label><div class="money"><span>$</span><input id="wCost" class="inp" inputmode="decimal" placeholder="0.00" value="${d.cost === '' || d.cost == null ? '' : esc(d.cost)}"></div></div>
+      <div><label class="lbl" for="wStore">Where</label><input id="wStore" class="inp" maxlength="80" placeholder="Store" value="${esc(d.store || '')}"></div></div>
+    <label class="lbl" for="wNote">Size, colour, notes</label><textarea id="wNote" class="inp" rows="2" maxlength="600">${esc(d.note || '')}</textarea>
+    <div class="lbl">Photos</div>
+    <div class="photos">${photoThumbs(d.photos, 'photos')}<label class="addph">📷<span>Add</span><input type="file" accept="image/*" multiple hidden data-ph="photos"></label></div>
+  </div>
+  <div class="sh-foot"><button class="btn primary big" data-act="wsave">${W.isNew ? 'Add to wish list' : 'Save'}</button>
+    <div class="row">
+      ${!W.isNew && d.for !== me && !d.claimedBy ? `<button class="btn green" data-act="wmove" data-id="${d.id}">🎁 Add to gifts</button>` : ''}
+      ${!W.isNew && d.claimedBy === S.me ? `<button class="btn ghost" data-act="wunclaim">Not getting it after all</button>` : ''}
+      ${W.isNew ? '' : `<button class="btn ghost danger" data-act="wdelete">Delete wish</button>`}
+    </div>
+    ${!W.isNew && d.by ? `<div class="muted small center">Added by ${esc(memberName(d.by))}</div>` : ''}</div>`, 'editor');
+}
+function readWish() {
+  const d = W.d, v = id => { const el = $('#' + id); return el ? el.value : ''; };
+  d.name = v('wiName').trim(); d.link = v('eLink').trim(); d.store = v('wStore').trim(); d.note = v('wNote').trim();
+  const c = v('wCost').replace(/[^0-9.,]/g, '').replace(',', '.'); d.cost = c === '' ? '' : Math.round(parseFloat(c) * 100) / 100; if (isNaN(d.cost)) d.cost = '';
+}
+function saveWish() {
+  readWish(); const d = W.d;
+  if (!d.name) { toast('What is the wish? Type a name or paste a link'); return; }
+  if (!d.for) { toast('Pick whose wish it is'); return; }
+  if (!d.by) d.by = S.me; if (!d.created) d.created = Date.now();
+  (d.photos || []).forEach(id => { if (!S.wishes[d.id] || !(S.wishes[d.id].photos || []).includes(id)) S.photoQ[id] = d.id; });
+  const wasNew = W.isNew; change('wish', d); closeSheet(); render(); toast(wasNew ? 'Added to the wish list 🌟' : 'Saved');
+}
+async function moveWish(id) {
+  const w = S.wishes[id]; if (!w) return;
+  const photos = [];
+  for (const pid of w.photos || []) { const data = await photoData(pid); if (data) { const nid = 'f' + uid(); await IDB.put(nid, data); photoMem[nid] = data; photos.push(nid); } }
+  W = null;
+  editGift(null, { name: w.name, for: [w.for], cost: w.cost === '' || w.cost == null ? '' : w.cost, store: w.store || '', link: w.link || '', note: w.note || '', photos, year: Number(S.ui.year), later: false });
+  E.fromWish = id;
+  E.more = !!(w.store || w.note);
+  drawEditor();
+}
 function secretTarget(forIds) {
   const me = myPerson();
   return forIds.map(id => S.people[id]).find(p => p && !p.deleted && p.id !== me && appPerson(p)) || null;
@@ -374,7 +477,8 @@ function drawEditor() {
   openSheet(`
   <div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${E.isNew ? 'Add a gift' : 'Edit gift'}</h2><span></span></div>
   <div class="form">
-    <input id="eName" class="inp bigtxt" maxlength="80" placeholder="What's the gift?" value="${esc(d.name)}" autofocus enterkeyhint="done">
+    <input id="eName" class="inp bigtxt" maxlength="120" placeholder="What's the gift?" value="${esc(d.name)}" autofocus enterkeyhint="done">
+    ${linkRow(d)}
     <div class="lbl">For</div>
     <div class="chips wrap" id="eFor">${people().map(p => `<button class="chip ${d.for.includes(p.id) ? 'on' : ''}" data-act="efor" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}<button class="chip add" data-act="eaddperson">+ Person</button></div>
     <div class="two">
@@ -386,6 +490,7 @@ function drawEditor() {
     <div class="seg type">${Object.keys(TYPES).map(k => `<button class="${d.type === k ? 'on' : ''}" data-act="etype" data-id="${k}">${TYPES[k].e} ${TYPES[k].n}</button>`).join('')}</div>
     <div class="lbl">Photos</div>
     <div class="photos" id="ePhotos">${photoThumbs(d.photos, 'photos')}<label class="addph">📷<span>Add</span><input type="file" accept="image/*" multiple hidden data-ph="photos"></label></div>
+    ${d.status !== 'list' ? returnRow(d) : ''}
     ${st ? secretBox(st) : ''}
     <button class="more" data-act="emore">${E.more ? '▾ Fewer details' : '▸ More: store, receipt, note, reminder, year'}</button>
     <div id="eMore" ${E.more ? '' : 'hidden'}>
@@ -423,9 +528,41 @@ function readEditor() {
   const d = E.d, v = id => { const el = $('#' + id); return el ? el.value : undefined; };
   d.name = (v('eName') || '').trim();
   const c = (v('eCost') || '').replace(/[^0-9.,]/g, '').replace(',', '.'); d.cost = c === '' ? '' : Math.round(parseFloat(c) * 100) / 100; if (isNaN(d.cost)) d.cost = '';
+  if ($('#eLink')) d.link = v('eLink').trim();
+  if ($('#eReturn')) d.returnBy = v('eReturn');
   if ($('#eStore')) { d.store = v('eStore').trim(); d.note = v('eNote').trim(); d.remTitle = v('eRemTitle').trim(); d.remDate = v('eRemDate'); d.year = Number(v('eYear')) || d.year; }
   if ($('#eDecoy')) d.decoy = v('eDecoy').trim() || DECOYS[0];
 }
+function linkRow(d) {
+  return `<div class="linkrow"><input id="eLink" class="inp" type="url" inputmode="url" maxlength="2000" placeholder="🔗 Paste a store link (fills in the rest)" value="${esc(d.link || '')}"><button class="btn ghost small" data-act="eunfurl" aria-label="Fill in from link">Fill in</button></div><div class="muted small" id="eLinkMsg"></div>`;
+}
+function returnRow(d) {
+  const base = d.boughtAt || today();
+  return `<div class="retbox"><div class="lbl">↩ Return by (optional)</div>
+    <div class="two"><input id="eReturn" class="inp" type="date" value="${esc(d.returnBy || '')}"><div class="row nowrap">${[14, 30, 90].map(n => `<button class="btn ghost small" data-act="eret" data-id="${n}">${n}d</button>`).join('')}</div></div>
+    ${d.returnBy ? `<div class="row"><button class="btn ghost small" data-act="eretcal">📅 Add to calendar</button>${d.kept ? '<span class="muted small">Marked as keeping it</span>' : `<button class="btn ghost small" data-act="eretclear">No return date</button>`}</div>` : `<div class="muted small">Days counted from ${esc(fmtDate(base))}. You get a reminder banner 2 weeks before.</div>`}</div>`;
+}
+let unfurlSeq = 0;
+async function unfurlInto(target, url) {
+  url = String(url || '').trim(); if (!isUrl(url)) { toast('That does not look like a link'); return; }
+  const msg = $('#eLinkMsg'), my = ++unfurlSeq; if (msg) msg.textContent = 'Looking up the link…';
+  let r = null; try { r = await api('/api/unfurl', { url }); } catch (e) {}
+  if (my !== unfurlSeq || !target || (target !== E && target !== W)) return;
+  const d = target.d;
+  if (!r || !r.ok) { if ($('#eLinkMsg')) $('#eLinkMsg').textContent = navigator.onLine ? 'Could not read that link. The link is saved; fill in the rest yourself.' : 'Filling in from a link needs a connection.'; return; }
+  readForm(target);
+  const got = [];
+  if (r.name && !d.name) { d.name = r.name; got.push('name'); }
+  if (r.price && (d.cost === '' || d.cost == null)) { d.cost = r.price; got.push('price' + (r.currency && r.currency !== 'CAD' ? ' (' + r.currency + ')' : '')); }
+  if (r.store && !d.store) { d.store = r.store; got.push('store'); }
+  if (r.image && !(d.photos || []).length) {
+    try { const blob = await (await fetch(r.image)).blob(); const ids = await addPhotoFiles([blob], false); d.photos = [...(d.photos || []), ...ids]; if (ids.length) got.push('photo'); } catch (e) {}
+  }
+  d.link = r.url || url;
+  if (target === E) drawEditor(); else drawWish();
+  const m = $('#eLinkMsg'); if (m) m.textContent = got.length ? 'Filled in ' + got.join(', ') + ' from ' + (r.store || 'the link') + '. Check it looks right.' : 'That store did not share details. The link is saved; fill in the rest yourself.';
+}
+function readForm(target) { if (target === E) readEditor(); else readWish(); }
 function splitLine() { const el = $('#eSplit'); if (!el) return; const c = parseFloat(($('#eCost').value || '').replace(',', '.')) || 0; el.textContent = c ? `${money(c / E.d.for.length)} each for ${E.d.for.length} people` : `Split evenly between ${E.d.for.length} people`; }
 function saveGift(again) {
   readEditor(); const d = E.d;
@@ -436,12 +573,14 @@ function saveGift(again) {
   if (!d.by) d.by = S.me;
   [...d.photos, ...d.receipt].forEach(id => { if (!S.gifts[d.id] || ![...(S.gifts[d.id].photos || []), ...(S.gifts[d.id].receipt || [])].includes(id)) S.photoQ[id] = d.id; });
   S.prefs.lastFor = d.for.slice();
-  const wasNew = E.isNew;
+  if (d.status !== 'list' && !d.boughtAt) d.boughtAt = today();
+  const wasNew = E.isNew, fromWish = E.fromWish;
   change('gift', d);
+  if (fromWish && S.wishes[fromWish]) { change('wish', Object.assign({}, S.wishes[fromWish], { claimedBy: S.me, claimedGift: d.id })); }
   if (!d.later && Number(d.year) !== Number(S.ui.year)) S.ui.year = Number(d.year);
   render();
   if (again) { const keep = { for: d.for.slice(), type: d.type, status: d.status, year: d.year }; editGift(null, keep); toast('Saved 🎁 Add the next one'); }
-  else { closeSheet(); toast(wasNew ? 'Gift saved 🎁' : 'Saved'); }
+  else { closeSheet(); toast(fromWish ? 'On the gift list 🎁 (they won\u2019t know)' : wasNew ? 'Gift saved 🎁' : 'Saved'); }
 }
 function showDecoy(g) {
   openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Top secret 🤫</h2><span></span></div>
@@ -563,8 +702,8 @@ function signedIn(r) {
 
 /* ---------- backup ---------- */
 async function backup() {
-  const ph = {}; for (const g of gifts()) for (const id of [...(g.photos || []), ...(g.receipt || [])]) { const d = await photoData(id); if (d) ph[id] = d; }
-  const data = { app: 'presentpulse', build: APP.build, saved: new Date().toISOString(), family: S.hh, gifts: Object.values(S.gifts).filter(g => !g.fake), people: Object.values(S.people), photos: ph };
+  const ph = {}; for (const g of [...gifts(), ...wishes()]) for (const id of [...(g.photos || []), ...(g.receipt || [])]) { const d = await photoData(id); if (d) ph[id] = d; }
+  const data = { app: 'presentpulse', build: APP.build, saved: new Date().toISOString(), family: S.hh, gifts: Object.values(S.gifts).filter(g => !g.fake), people: Object.values(S.people), wishes: Object.values(S.wishes), photos: ph };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' }), name = 'PresentPulse-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   const file = new File([blob], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -578,6 +717,7 @@ async function restore(file) {
     let n = 0;
     for (const [id, v] of Object.entries(d.photos || {})) { await IDB.put(id, v); photoMem[id] = v; }
     for (const p of d.people || []) if (!S.people[p.id] || S.people[p.id].updated < p.updated) { change('person', p); n++; }
+    for (const w of d.wishes || []) if (!S.wishes[w.id] || S.wishes[w.id].updated < w.updated) { change('wish', w); (w.photos || []).forEach(id => { if (d.photos && d.photos[id]) S.photoQ[id] = w.id; }); n++; }
     for (const g of d.gifts || []) if (!S.gifts[g.id] || S.gifts[g.id].updated < g.updated) { if (S.gifts[g.id] && S.gifts[g.id].fake) continue; change('gift', g); [...(g.photos || []), ...(g.receipt || [])].forEach(id => { if (d.photos && d.photos[id]) S.photoQ[id] = g.id; }); n++; }
     save(); render(); toast(n ? `Restored ${n} item${n > 1 ? 's' : ''}` : 'Everything was already here');
   } catch (e) { toast('Could not read that file'); }
@@ -628,13 +768,14 @@ function report() {
 }
 
 /* ---------- calendar ---------- */
-function calUrl(google) {
-  readEditor(); const d = E.d;
-  if (!d.remDate) { toast('Pick a reminder date first'); return null; }
-  const t = (d.remTitle || 'Reminder') + ': ' + (d.name || 'gift');
+function calUrl(google, g, which) {
+  const d = g || (readEditor(), E.d);
+  const date = which === 'return' ? d.returnBy : d.remDate;
+  if (!date) { toast('Pick a date first'); return null; }
+  const t = which === 'return' ? 'Return by: ' + (d.name || 'gift') + (d.store ? ' (' + d.store + ')' : '') : (d.remTitle || 'Reminder') + ': ' + (d.name || 'gift');
   const n = [d.name && 'Gift: ' + d.name, d.for.length && 'For: ' + d.for.map(personName).join(', '), d.store && 'From: ' + d.store, d.note].filter(Boolean).join('\n');
-  if (google) { const a = d.remDate.replace(/-/g, ''), b = new Date(Date.parse(d.remDate + 'T12:00Z') + 864e5).toISOString().slice(0, 10).replace(/-/g, ''); return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(t)}&dates=${a}/${b}&details=${encodeURIComponent(n)}`; }
-  return `/api/ics?t=${encodeURIComponent(t)}&d=${encodeURIComponent(d.remDate)}&n=${encodeURIComponent(n.slice(0, 500))}`;
+  if (google) { const a = date.replace(/-/g, ''), b = new Date(Date.parse(date + 'T12:00Z') + 864e5).toISOString().slice(0, 10).replace(/-/g, ''); return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(t)}&dates=${a}/${b}&details=${encodeURIComponent(n)}`; }
+  return `/api/ics?t=${encodeURIComponent(t)}&d=${encodeURIComponent(date)}&n=${encodeURIComponent(n.slice(0, 500))}`;
 }
 
 /* ---------- events ---------- */
@@ -643,6 +784,8 @@ document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act, id = el.dataset.id;
   if (el.tagName === 'IMG' && a !== 'viewph') return;
+  if (a === 'link') { ev.stopPropagation(); return; }   // let the link open
+  const openCal = u => { if (u) { const w = window.open(u, '_blank'); if (!w) location.href = u; } };
   switch (a) {
     case 'create': return createFamily();
     case 'peek': return peek();
@@ -656,7 +799,7 @@ document.addEventListener('click', async ev => {
     case 'cycle': {
       ev.stopPropagation(); const g = S.gifts[id]; if (!g || g.fake) return;
       const prev = g.status, next = { list: 'bought', bought: 'wrapped', wrapped: 'list' }[g.status] || 'bought';
-      change('gift', Object.assign({}, g, { status: next })); render();
+      change('gift', Object.assign({}, g, { status: next }, next !== 'list' && !g.boughtAt ? { boughtAt: today() } : {})); render();
       toast(`${g.name}: ${STATUS[next].n}`, { label: 'Undo', fn: () => { change('gift', Object.assign({}, S.gifts[id], { status: prev })); render(); } });
       return;
     }
@@ -701,7 +844,26 @@ document.addEventListener('click', async ev => {
       toast('Gift deleted', { label: 'Undo', fn: () => { change('gift', Object.assign({}, S.gifts[g.id], { deleted: false })); render(); } });
       return;
     }
-    case 'ecal': { const u = calUrl(false); if (u) { const w = window.open(u, '_blank'); if (!w) location.href = u; } return; }
+    case 'ecal': return openCal(calUrl(false));
+    case 'eretcal': readEditor(); return openCal(calUrl(false, E.d, 'return'));
+    case 'eret': { readEditor(); E.d.returnBy = addDays(E.d.boughtAt || today(), Number(id)); E.d.kept = false; return drawEditor(); }
+    case 'eretclear': readEditor(); E.d.returnBy = ''; return drawEditor();
+    case 'eunfurl': { const t = E || W; if (!t) return; return unfurlInto(t, $('#eLink').value); }
+    case 'returns': return returnsSheet();
+    case 'rkeep': { const g = S.gifts[id]; if (g) { change('gift', Object.assign({}, g, { kept: true })); render(); toast('Keeping it 👍'); } return returnsSheet(); }
+    case 'rdone': { const g = S.gifts[id]; if (g) { change('gift', Object.assign({}, g, { returned: true })); render(); toast('Marked returned. It no longer counts in totals.', { label: 'Undo', fn: () => { change('gift', Object.assign({}, S.gifts[id], { returned: false })); render(); } }); } return returnsSheet(); }
+    case 'rcal': return openCal(calUrl(false, S.gifts[id], 'return'));
+    case 'wfilter': S.ui.wperson = id; save(); render(); return;
+    case 'wopen': if (ev.target.closest('[data-act=wmove],[data-act=link]')) return; return editWish(id);
+    case 'wfor': readWish(); W.d.for = id; return drawWish();
+    case 'wsave': return saveWish();
+    case 'wmove': ev.stopPropagation(); return moveWish(id);
+    case 'wunclaim': { const w = S.wishes[W.d.id]; if (w) change('wish', Object.assign({}, w, { claimedBy: '', claimedGift: '' })); closeSheet(); render(); toast('Back on the open wish list'); return; }
+    case 'wdelete': {
+      if (Date.now() - delArm > 3000) { delArm = Date.now(); el.textContent = 'Tap again to delete'; return; }
+      const w = S.wishes[W.d.id]; closeSheet(); if (w) { change('wish', Object.assign({}, w, { deleted: true })); render(); toast('Wish deleted', { label: 'Undo', fn: () => { change('wish', Object.assign({}, S.wishes[w.id], { deleted: false })); render(); } }); }
+      return;
+    }
     case 'egcal': { const u = calUrl(true); if (u) window.open(u, '_blank'); return; }
     /* person */
     case 'pemoji': P.d.name = $('#pName').value; P.d.emoji = id; return drawPerson();
@@ -735,8 +897,21 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'q') { S.ui.q = ev.target.value; save(); const pos = ev.target.selectionStart; render(); const q = $('#q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) {} }
   if (ev.target.id === 'eCost') splitLine();
 });
+/* pasting a link (into the name or link box) fills in the gift or wish */
+document.addEventListener('paste', ev => {
+  const t = ev.target; if (!['eName', 'wiName', 'eLink'].includes(t.id)) return;
+  const txt = (ev.clipboardData && ev.clipboardData.getData('text')) || '';
+  const m = txt.match(/https?:\/\/\S+/i); if (!m || (t.id !== 'eLink' && !isUrl(txt))) return;
+  ev.preventDefault();
+  const target = E || W; if (!target) return;
+  if (t.id !== 'eLink') t.value = '';
+  readForm(target); target.d.link = m[0];
+  $('#eLink').value = m[0];
+  unfurlInto(target, m[0]);
+});
 document.addEventListener('change', async ev => {
   const t = ev.target;
+  if (t.dataset && t.dataset.ph && W) { readWish(); const ids = await addPhotoFiles([...t.files], false); W.d.photos.push(...ids); drawWish(); return; }
   if (t.dataset && t.dataset.ph && E) { readEditor(); const ids = await addPhotoFiles([...t.files], t.dataset.ph === 'receipt'); E.d[t.dataset.ph].push(...ids); if (t.dataset.ph === 'receipt') E.more = true; drawEditor(); }
   if (t.id === 'restoreFile' && t.files[0]) restore(t.files[0]);
 });
@@ -747,7 +922,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && $('#sheet').classList.contains('on')) closeSheet();
 });
 $('#sheet').addEventListener('click', ev => { if (ev.target.id === 'sheet') closeSheet(); });
-$('#fab').onclick = () => editGift(null);
+$('#fab').onclick = () => S.ui.tab === 'wishes' ? editWish(null) : editGift(null);
 $('#yearbtn').dataset.act = 'year';
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { soon(100); setTimeout(quietUpdateCheck, 400); } else { clearTimeout(syncTimer); save(); } });
 addEventListener('online', () => { failN = 0; soon(100); quietUpdateCheck(); });
@@ -767,4 +942,4 @@ if (jm && !S.key) setTimeout(peek, 50);
 if (S.key) sync();
 afterUpdateNote();
 setTimeout(quietUpdateCheck, 2500);
-window.__presentpulse = { get S() { return S; }, set S(v) { S = v; }, sync, render, totals, editGift, change, APP, QR, IDB, closeSheet };
+window.__presentpulse = { get S() { return S; }, set S(v) { S = v; }, sync, render, totals, editGift, editWish, change, dueReturns, APP, QR, IDB, closeSheet };
