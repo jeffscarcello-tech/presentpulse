@@ -197,3 +197,15 @@ nav button{font-size:.7rem}
 .lkfoot{flex-direction:row}.lkfoot .btn{flex:1}
 .lkfoot .btn.primary{background:#9be52f;color:#2b1d3a;border:3px solid #2b1d3a}
 .lkfoot .btn.ghost{background:#fff;color:#2b1d3a;border:3px solid #2b1d3a}
+/* line-up fixes (t7) */
+.empty.tapadd{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;font:inherit;color:var(--muted);cursor:pointer}
+.empty.tapadd b{color:var(--ink)}
+.empty.tapadd .big{display:block;width:96px;height:96px;line-height:96px;font-size:60px;border-radius:50%;background:var(--chip);margin-bottom:6px}
+.empty.tapadd:active .big{transform:scale(.94)}
+/* iPhone draws date boxes its own way (taller, centred text); make them match the other boxes */
+input[type=date].inp{-webkit-appearance:none;appearance:none;display:block;min-height:48px;line-height:1.3;text-align:left}
+input[type=date].inp::-webkit-date-and-time-value{text-align:left;margin:0}
+.retdays{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 6px}
+.retdays .btn{min-height:46px;padding:6px 4px;width:100%}
+.linkrow .inp,.linkrow .btn{min-height:48px}
+.two{align-items:start}

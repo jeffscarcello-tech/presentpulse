@@ -42,6 +42,9 @@ async function run(width) {
   await J.waitForSelector('#nav:not([hidden])');
   ok((await J.textContent('#ver').catch(() => null)) === null, 'on gifts tab');
   ok(await J.isVisible('text=Invite your partner'), 'invite banner');
+  await J.click('.empty.tapadd[data-act=addgift]');
+  await J.waitForSelector('#eName').then(() => ok(true, 'tapping the big present opens Add a gift'), () => ok(false, 'tapping the big present opens Add a gift'));
+  await J.click('[data-act=close]');
   const hdr = await J.evaluate(() => { const h = document.querySelector('#top'), b = h.getBoundingClientRect(), m = document.querySelector('#app').getBoundingClientRect(); return { pos: getComputedStyle(h).position, hb: b.bottom, mt: m.top }; });
   ok(hdr.pos === 'fixed', 'top bar is fixed, not sticky (sharp on iPhone)');
   ok(await J.evaluate(() => [...document.querySelectorAll('#top *')].every(e => getComputedStyle(e).animationName === 'none')), 'nothing moves inside the top bar');
@@ -237,6 +240,8 @@ async function run(width) {
   // return-by alert
   await J.click('.gift:has-text("Lego castle")');
   ok(await J.isVisible('text=Return by (optional)'), 'return box shows for bought gift');
+  ok(await J.evaluate(() => { const r = [...document.querySelectorAll('.retdays .btn')].map(e => e.getBoundingClientRect()); const d = document.querySelector('#eReturn').getBoundingClientRect();
+    return r.length === 3 && r.every(x => Math.abs(x.top - r[0].top) < 1 && Math.abs(x.height - r[0].height) < 1 && Math.abs(x.width - r[0].width) < 1) && d.height >= 46; }), 'return-by buttons line up (same size, same row)');
   await J.click('[data-act=eret][data-id="14"]');
   ok((await J.inputValue('#eReturn')) !== '', 'return date set by 14d');
   await J.click('[data-act=esave]');

@@ -326,7 +326,7 @@ function returnsSheet() {
 }
 function emptyGifts() {
   if (S.ui.q || S.ui.status !== 'all') return `<div class="empty"><div class="big">🔍</div>Nothing matches.</div>`;
-  return `<div class="empty"><div class="big">🎁</div><b>No gifts yet${S.ui.person ? ' for ' + esc(personName(S.ui.person)) : ''}</b><br>Tap the big <b>+</b> to add one. Just a name is enough.</div>`;
+  return `<button class="empty tapadd" data-act="addgift"><span class="big">🎁</span><b>No gifts yet${S.ui.person ? ' for ' + esc(personName(S.ui.person)) : ''}</b><span>Tap the present or the big <b>+</b> to add one. Just a name is enough.</span></button>`;
 }
 
 function peopleView() {
@@ -412,7 +412,7 @@ function wishesView() {
     <button class="chip ${!f ? 'on' : ''}" data-act="wfilter" data-id="">Everyone</button>
     ${people().map(p => `<button class="chip ${f === p.id ? 'on' : ''}" data-act="wfilter" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}
   </div>
-  <div class="list">${open.length ? open.map(wishCard).join('') : `<div class="empty"><div class="big">🌟</div>No wishes yet${f ? ' for ' + esc(personName(f)) : ''}. Tap the big <b>+</b> to add one. A store link fills in the rest.</div>`}</div>
+  <div class="list">${open.length ? open.map(wishCard).join('') : `<button class="empty tapadd" data-act="addwish"><span class="big">🌟</span><span>No wishes yet${f ? ' for ' + esc(personName(f)) : ''}. Tap the star or the big <b>+</b> to add one. A store link fills in the rest.</span></button>`}</div>
   ${taken.length ? `<h2 class="h">✓ Already on a gift list</h2><div class="list">${taken.map(wishCard).join('')}</div>` : ''}`;
 }
 function wishCard(w) {
@@ -558,7 +558,8 @@ function linkRow(d) {
 function returnRow(d) {
   const base = d.boughtAt || today();
   return `<div class="retbox"><div class="lbl">↩ Return by (optional)</div>
-    <div class="two"><input id="eReturn" class="inp" type="date" value="${esc(d.returnBy || '')}"><div class="row nowrap">${[14, 30, 90].map(n => `<button class="btn ghost small" data-act="eret" data-id="${n}">${n}d</button>`).join('')}</div></div>
+    <input id="eReturn" class="inp" type="date" value="${esc(d.returnBy || '')}" aria-label="Return by date">
+    <div class="retdays">${[14, 30, 90].map(n => `<button class="btn ghost" data-act="eret" data-id="${n}">${n} days</button>`).join('')}</div>
     ${d.returnBy ? `<div class="row"><button class="btn ghost small" data-act="eretcal">📅 Add to calendar</button>${d.kept ? '<span class="muted small">Marked as keeping it</span>' : `<button class="btn ghost small" data-act="eretclear">No return date</button>`}</div>` : `<div class="muted small">Days counted from ${esc(fmtDate(base))}. You get a reminder banner 2 weeks before.</div>`}</div>`;
 }
 let unfurlSeq = 0;
@@ -905,6 +906,8 @@ document.addEventListener('click', async ev => {
     case 'rkeep': { const g = S.gifts[id]; if (g) { change('gift', Object.assign({}, g, { kept: true })); render(); toast('Keeping it 👍'); } return returnsSheet(); }
     case 'rdone': { const g = S.gifts[id]; if (g) { change('gift', Object.assign({}, g, { returned: true })); render(); toast('Marked returned. It no longer counts in totals.', { label: 'Undo', fn: () => { change('gift', Object.assign({}, S.gifts[id], { returned: false })); render(); } }); } return returnsSheet(); }
     case 'rcal': return openCal(calUrl(false, S.gifts[id], 'return'));
+    case 'addgift': return editGift(null);
+    case 'addwish': return editWish(null);
     case 'wfilter': S.ui.wperson = id; save(); render(); return;
     case 'wopen': if (ev.target.closest('[data-act=wmove],[data-act=link]')) return; return editWish(id);
     case 'wfor': readWish(); W.d.for = id; return drawWish();
