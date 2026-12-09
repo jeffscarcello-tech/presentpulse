@@ -1,0 +1,361 @@
+// PresentPulse site Worker ("loader"). This .txt file is the source: edit it directly.
+// Serves the app from the D1 database (installed by presentpulse-updater from GitHub),
+// and runs the small sync server that keeps Jeff's and Leslie's phones in step.
+
+/* ===== Settings (plain values, safe to change) ===== */
+const LOADER = 'L1';                 // loader version, shown at /api/health
+const APP_KIND = 'presentpulse';     // an app file for another app is refused
+const MAX_MEMBERS = 8;               // people (phones' owners) per family list
+const MAX_DEVICES = 20;              // phones and computers per family list
+const INVITE_HOURS = 168;            // invite codes work for 7 days, once each
+const MAX_ITEM_BYTES = 12000;        // one gift or person record
+const MAX_PHOTO_BYTES = 450000;      // one photo (the app shrinks photos to about 120 KB)
+const MAX_ITEMS = 20000;             // records per family list
+const MAX_PHOTOS = 4000;             // photos per family list
+const PAGE = 400;                    // records sent back per sync call
+const LIMITS = { create: [10, 30], join: [20, 60], peek: [40, 120] };   // per network: [per hour, per day]
+// Secret: ADMIN_PASSWORD (for the /admin backup upload page). Wrong guesses lock out only that network.
+
+/* ===== App file loader (from the github-auto-updater pattern) ===== */
+let appCache = null, appChecked = 0;
+async function loadApp(db) {
+  if (appCache && Date.now() - appChecked < 15000) return appCache;
+  await db.prepare('CREATE TABLE IF NOT EXISTS appmeta (k TEXT PRIMARY KEY, v TEXT NOT NULL)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS apppart (ver TEXT NOT NULL, i INTEGER NOT NULL, d TEXT NOT NULL, PRIMARY KEY (ver, i))').run();
+  const m = await db.prepare("SELECT v FROM appmeta WHERE k = 'cur'").first();
+  appChecked = Date.now();
+  if (!m) return (appCache = null);
+  const cur = JSON.parse(m.v);
+  if (appCache && appCache.ver === cur.ver) return appCache;
+  const rows = (await db.prepare('SELECT d FROM apppart WHERE ver = ?1 ORDER BY i').bind(cur.ver).all()).results || [];
+  if (rows.length !== cur.n) return appCache;
+  try { const b = JSON.parse(rows.map(r => r.d).join('')); b.ver = cur.ver; appCache = b; } catch (e) {}
+  return appCache;
+}
+async function installApp(db, text) {
+  let b; try { b = JSON.parse(text); } catch (e) { return 'app_file_damaged'; }
+  if (!(b && typeof b.html === 'string' && b.html.length > 1000 && typeof b.sw === 'string' && b.build && b.manifest && b.icon_svg && b.i192 && b.i512 && b.apple)) return 'not_an_app_file';
+  if (b.app !== APP_KIND) return 'wrong_app';
+  await db.prepare('CREATE TABLE IF NOT EXISTS appmeta (k TEXT PRIMARY KEY, v TEXT NOT NULL)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS apppart (ver TEXT NOT NULL, i INTEGER NOT NULL, d TEXT NOT NULL, PRIMARY KEY (ver, i))').run();
+  const ver = String(b.build).replace(/[^A-Za-z0-9]/g, '').slice(0, 14) + Date.now().toString(36), PART = 50000, n = Math.ceil(text.length / PART);
+  for (let i = 0; i < n; i += 8) {
+    const st = [];
+    for (let j = i; j < Math.min(n, i + 8); j++) st.push(db.prepare('INSERT OR REPLACE INTO apppart (ver, i, d) VALUES (?1, ?2, ?3)').bind(ver, j, text.slice(j * PART, (j + 1) * PART)));
+    await db.batch(st);
+  }
+  const rows = (await db.prepare('SELECT d FROM apppart WHERE ver = ?1 ORDER BY i').bind(ver).all()).results || [];
+  if (rows.length !== n || rows.map(r => r.d).join('') !== text) { await db.prepare('DELETE FROM apppart WHERE ver = ?1').bind(ver).run(); return 'readback_mismatch'; }
+  await db.prepare("INSERT OR REPLACE INTO appmeta (k, v) VALUES ('cur', ?1)").bind(JSON.stringify({ ver, n })).run();
+  await db.prepare('DELETE FROM apppart WHERE ver != ?1').bind(ver).run();
+  await db.prepare("INSERT OR REPLACE INTO appmeta (k, v) VALUES ('ghbuild', ?1)").bind(String(b.build)).run();
+  appCache = null; appChecked = 0;
+  return 'installed ' + b.build;
+}
+
+/* ===== Helpers ===== */
+const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
+const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...SEC, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+const err = (e, s = 400) => json({ ok: false, error: e }, s);
+const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0/O, 1/I/L
+function rnd(n, a = ALPHA) { const b = crypto.getRandomValues(new Uint8Array(n)); let s = ''; for (const x of b) s += a[x % a.length]; return s; }
+const rid = n => rnd(n, 'abcdefghijkmnpqrstuvwxyz23456789');
+async function sha(s) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+const ipOf = r => r.headers.get('CF-Connecting-IP') || 'local';
+const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+function b64bytes(b64) { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+
+let ready = false;
+async function ensure(db) {
+  if (ready) return;
+  await db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS hh (id TEXT PRIMARY KEY, name TEXT NOT NULL, seq INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, touched INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS members (hh TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, person TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (hh, id))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS devices (tok TEXT PRIMARY KEY, hh TEXT NOT NULL, member TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, hh TEXT NOT NULL, by TEXT NOT NULL, expires INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS items (hh TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, seq INTEGER NOT NULL, updated INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (hh, id))'),
+    db.prepare('CREATE INDEX IF NOT EXISTS items_seq ON items (hh, seq)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS photos (hh TEXT NOT NULL, id TEXT NOT NULL, gift TEXT NOT NULL, by TEXT NOT NULL, created INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (hh, id))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS rl (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL)')
+  ]);
+  ready = true;
+}
+async function limited(db, ip, what) {
+  const [ph, pd] = LIMITS[what], now = Date.now();
+  for (const [win, cap] of [[3600e3, ph], [86400e3, pd]]) {
+    const k = what + ':' + win + ':' + ip + ':' + Math.floor(now / win);
+    const r = await db.prepare('INSERT INTO rl (k, n, exp) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = n + 1 RETURNING n').bind(k, now + win).first();
+    if (r && r.n > cap) return true;
+  }
+  if (Math.random() < 0.02) await db.prepare('DELETE FROM rl WHERE exp < ?1').bind(now).run();
+  return false;
+}
+async function auth(db, request) {
+  const k = request.headers.get('X-PP-Key') || '';
+  if (!/^[A-Za-z0-9]{20,64}$/.test(k)) return null;
+  const d = await db.prepare('SELECT d.hh AS hh, d.member AS member, d.seen AS seen, m.person AS person FROM devices d JOIN members m ON m.hh = d.hh AND m.id = d.member WHERE d.tok = ?1').bind(await sha(k)).first();
+  if (!d) return null;
+  const now = Date.now();
+  if (now - d.seen > 3600e3) await db.prepare('UPDATE devices SET seen = ?1 WHERE tok = ?2').bind(now, await sha(k)).run();
+  return { hh: d.hh, me: d.member, person: d.person };
+}
+async function familyInfo(db, hh) {
+  const h = await db.prepare('SELECT id, name FROM hh WHERE id = ?1').bind(hh).first();
+  const m = (await db.prepare('SELECT id, name, person FROM members WHERE hh = ?1 ORDER BY created').bind(hh).all()).results || [];
+  return { hh: h ? { id: h.id, name: h.name } : null, members: m };
+}
+async function newDevice(db, hh, member) {
+  const tok = rnd(32, 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'), now = Date.now();
+  const c = await db.prepare('SELECT COUNT(*) AS n FROM devices WHERE hh = ?1').bind(hh).first();
+  if (c && c.n >= MAX_DEVICES) await db.prepare('DELETE FROM devices WHERE tok = (SELECT tok FROM devices WHERE hh = ?1 ORDER BY seen LIMIT 1)').bind(hh).run();
+  await db.prepare('INSERT INTO devices (tok, hh, member, created, seen) VALUES (?1, ?2, ?3, ?4, ?4)').bind(await sha(tok), hh, member, now).run();
+  return tok;
+}
+async function bumpSeq(db, hh) {
+  const r = await db.prepare('UPDATE hh SET seq = seq + 1, touched = ?2 WHERE id = ?1 RETURNING seq').bind(hh, Date.now()).first();
+  return r.seq;
+}
+async function putItem(db, hh, id, kind, data) {
+  const seq = await bumpSeq(db, hh);
+  await db.prepare('INSERT INTO items (hh, id, kind, seq, updated, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(hh, id) DO UPDATE SET kind = excluded.kind, seq = excluded.seq, updated = excluded.updated, data = excluded.data')
+    .bind(hh, id, kind, seq, Number(data.updated) || Date.now(), JSON.stringify(data)).run();
+}
+function personRecord(id, name, member) {
+  const now = Date.now();
+  return { id, name, emoji: '', member, created: now, updated: now };
+}
+
+/* What one member may see of a gift. Secrets are kept on the server, never sent to the person they are hidden from. */
+function viewGift(g, me, person) {
+  if (!isSecretFrom(g, me, person)) return g;
+  if (g.secretMode === 'decoy') {
+    return { id: g.id, fake: true, name: clean(g.decoy, 80) || 'A lump of coal', year: g.year, later: !!g.later, for: g.for, type: g.type, status: g.status, by: g.by, created: g.created, updated: g.updated };
+  }
+  return { id: g.id, gone: true, updated: g.updated };
+}
+const isSecretFrom = (g, me, person) => !!(g && !g.deleted && g.secretFor && g.secretFor === person && g.by !== me);
+
+/* ===== API ===== */
+async function api(request, env, url) {
+  const db = env.DB, p = url.pathname, ip = ipOf(request);
+  if (p === '/api/health') {
+    let build = null, last = null;
+    try { const a = await loadApp(db); build = a ? a.build : null; const g = await db.prepare("SELECT v FROM appmeta WHERE k = 'ghlast'").first(); last = g ? JSON.parse(g.v) : null; } catch (e) {}
+    return json({ ok: true, app: APP_KIND, build, loader: LOADER, updater: last });
+  }
+  if (p === '/api/ics') return ics(url);
+  await ensure(db);
+  const body = request.method === 'POST' ? await request.json().catch(() => null) : null;
+  if (request.method === 'POST' && !body) return err('bad_request');
+
+  if (p === '/api/family/create' && request.method === 'POST') {
+    if (await limited(db, ip, 'create')) return err('slow_down', 429);
+    const name = clean(body.name, 30); if (!name) return err('name_needed');
+    const hh = rid(16), member = rid(10), person = 'p' + rid(10), now = Date.now();
+    await db.batch([
+      db.prepare('INSERT INTO hh (id, name, seq, created, touched) VALUES (?1, ?2, 0, ?3, ?3)').bind(hh, clean(body.family, 40) || name + "'s family", now),
+      db.prepare('INSERT INTO members (hh, id, name, person, created) VALUES (?1, ?2, ?3, ?4, ?5)').bind(hh, member, name, person, now)
+    ]);
+    await putItem(db, hh, person, 'person', personRecord(person, name, member));
+    const key = await newDevice(db, hh, member);
+    return json({ ok: true, key, me: member, ...(await familyInfo(db, hh)) });
+  }
+  if (p === '/api/family/peek') {
+    if (await limited(db, ip, 'peek')) return err('slow_down', 429);
+    const code = clean(url.searchParams.get('code'), 12).toUpperCase();
+    const inv = await db.prepare('SELECT hh, expires FROM invites WHERE code = ?1').bind(code).first();
+    if (!inv || inv.expires < Date.now()) return err('code_not_found', 404);
+    const f = await familyInfo(db, inv.hh);
+    const ppl = ((await db.prepare("SELECT data FROM items WHERE hh = ?1 AND kind = 'person'").bind(inv.hh).all()).results || []).map(r => JSON.parse(r.data)).filter(x => !x.deleted && !x.member);
+    return json({ ok: true, family: f.hh.name, members: f.members.map(m => ({ id: m.id, name: m.name })), people: ppl.map(x => ({ id: x.id, name: x.name })) });
+  }
+  if (p === '/api/family/join' && request.method === 'POST') {
+    if (await limited(db, ip, 'join')) return err('slow_down', 429);
+    const code = clean(body.code, 12).toUpperCase();
+    const inv = await db.prepare('SELECT hh, expires FROM invites WHERE code = ?1').bind(code).first();
+    if (!inv || inv.expires < Date.now()) return err('code_not_found', 404);
+    const hh = inv.hh;
+    let member = clean(body.member, 20);
+    if (member) {
+      const m = await db.prepare('SELECT id FROM members WHERE hh = ?1 AND id = ?2').bind(hh, member).first();
+      if (!m) return err('member_not_found', 404);
+    } else {
+      const name = clean(body.name, 30); if (!name) return err('name_needed');
+      const c = await db.prepare('SELECT COUNT(*) AS n FROM members WHERE hh = ?1').bind(hh).first();
+      if (c.n >= MAX_MEMBERS) return err('family_full');
+      member = rid(10);
+      let person = clean(body.person, 20);
+      const pr = person ? await db.prepare("SELECT data FROM items WHERE hh = ?1 AND id = ?2 AND kind = 'person'").bind(hh, person).first() : null;
+      let pd = pr ? JSON.parse(pr.data) : null;
+      if (!pd || pd.deleted || pd.member) { person = 'p' + rid(10); pd = personRecord(person, name, member); }
+      else { pd.member = member; pd.name = name; pd.updated = Date.now(); }
+      await db.prepare('INSERT INTO members (hh, id, name, person, created) VALUES (?1, ?2, ?3, ?4, ?5)').bind(hh, member, name, person, Date.now()).run();
+      await putItem(db, hh, person, 'person', pd);
+    }
+    await db.prepare('DELETE FROM invites WHERE code = ?1').bind(code).run();
+    const key = await newDevice(db, hh, member);
+    return json({ ok: true, key, me: member, ...(await familyInfo(db, hh)) });
+  }
+
+  const who = await auth(db, request);
+  if (!who) return err('not_signed_in', 401);
+  const { hh, me, person } = who;
+
+  if (p === '/api/family/invite' && request.method === 'POST') {
+    const now = Date.now();
+    await db.prepare('DELETE FROM invites WHERE expires < ?1').bind(now).run();
+    const c = await db.prepare('SELECT COUNT(*) AS n FROM invites WHERE hh = ?1').bind(hh).first();
+    if (c.n >= 20) await db.prepare('DELETE FROM invites WHERE code = (SELECT code FROM invites WHERE hh = ?1 ORDER BY expires LIMIT 1)').bind(hh).run();
+    const code = rnd(6);
+    await db.prepare('INSERT INTO invites (code, hh, by, expires) VALUES (?1, ?2, ?3, ?4)').bind(code, hh, me, now + INVITE_HOURS * 3600e3).run();
+    return json({ ok: true, code, expires: now + INVITE_HOURS * 3600e3 });
+  }
+  if (p === '/api/family/rename' && request.method === 'POST') {
+    const name = clean(body.family, 40); if (!name) return err('name_needed');
+    await db.prepare('UPDATE hh SET name = ?1 WHERE id = ?2').bind(name, hh).run();
+    await bumpSeq(db, hh);
+    return json({ ok: true, ...(await familyInfo(db, hh)) });
+  }
+  if (p === '/api/family/leave' && request.method === 'POST') {
+    await db.prepare('DELETE FROM devices WHERE tok = ?1').bind(await sha(request.headers.get('X-PP-Key'))).run();
+    return json({ ok: true });
+  }
+
+  if (p === '/api/sync' && request.method === 'POST') {
+    const changes = Array.isArray(body.changes) ? body.changes.slice(0, 200) : [];
+    const rejected = [];
+    if (changes.length) {
+      const cnt = await db.prepare('SELECT COUNT(*) AS n FROM items WHERE hh = ?1').bind(hh).first();
+      for (const ch of changes) {
+        const d = ch && ch.data, id = clean(ch && ch.id, 24), kind = ch && ch.kind;
+        if (!id || !/^[a-z0-9]+$/i.test(id) || !d || typeof d !== 'object' || !['gift', 'person'].includes(kind)) { rejected.push(id); continue; }
+        const txt = JSON.stringify(d);
+        if (txt.length > MAX_ITEM_BYTES) { rejected.push(id); continue; }
+        const ex = await db.prepare('SELECT kind, data FROM items WHERE hh = ?1 AND id = ?2').bind(hh, id).first();
+        const old = ex ? JSON.parse(ex.data) : null;
+        if (!old && cnt.n >= MAX_ITEMS) { rejected.push(id); continue; }
+        if (ex && ex.kind !== kind) { rejected.push(id); continue; }
+        if (old && Number(old.updated) > Number(d.updated)) continue;   // newer copy already here; it is sent back below
+        d.id = id;
+        if (kind === 'gift') {
+          if (isSecretFrom(old, me, person)) { rejected.push(id); continue; }   // only the giver can change a secret gift
+          d.by = old ? old.by : me;
+          if (old && old.photos) {   // photos taken off the gift are deleted
+            const keep = new Set([...(d.photos || []), ...(d.receipt || [])]);
+            const gone = [...(old.photos || []), ...(old.receipt || [])].filter(x => !keep.has(x));
+            for (const x of d.deleted ? [...(old.photos || []), ...(old.receipt || [])] : gone) await db.prepare('DELETE FROM photos WHERE hh = ?1 AND id = ?2').bind(hh, String(x)).run();
+          }
+        }
+        if (kind === 'person' && old && old.member) d.member = old.member;
+        await putItem(db, hh, id, kind, d);
+      }
+    }
+    const since = Math.max(0, Number(body.since) || 0);
+    const rows = (await db.prepare('SELECT id, kind, seq, data FROM items WHERE hh = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3').bind(hh, since, PAGE).all()).results || [];
+    const out = rows.map(r => {
+      let d = JSON.parse(r.data);
+      if (r.kind === 'gift') d = viewGift(d, me, person);
+      return { id: r.id, kind: r.kind, data: d };
+    });
+    const seq = rows.length ? rows[rows.length - 1].seq : since;
+    const f = await familyInfo(db, hh);
+    return json({ ok: true, seq, more: rows.length === PAGE, rows: out, rejected, me, ...f, now: Date.now() });
+  }
+
+  if (p === '/api/photo' && request.method === 'POST') {
+    const id = clean(body.id, 24), gift = clean(body.gift, 24), data = String(body.data || '');
+    if (!/^[a-z0-9]+$/i.test(id) || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) return err('bad_photo');
+    if (data.length > MAX_PHOTO_BYTES) return err('photo_too_big');
+    const c = await db.prepare('SELECT COUNT(*) AS n FROM photos WHERE hh = ?1').bind(hh).first();
+    if (c.n >= MAX_PHOTOS) return err('too_many_photos');
+    const ex = await db.prepare('SELECT by FROM photos WHERE hh = ?1 AND id = ?2').bind(hh, id).first();
+    if (ex) return json({ ok: true, same: true });
+    await db.prepare('INSERT INTO photos (hh, id, gift, by, created, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(hh, id, gift, me, Date.now(), data).run();
+    return json({ ok: true });
+  }
+  const pm = p.match(/^\/api\/photo\/([a-z0-9]{4,24})$/i);
+  if (pm && request.method === 'GET') {
+    const ph = await db.prepare('SELECT gift, by, data FROM photos WHERE hh = ?1 AND id = ?2').bind(hh, pm[1]).first();
+    if (!ph) return err('not_found', 404);
+    const g = await db.prepare("SELECT data FROM items WHERE hh = ?1 AND id = ?2 AND kind = 'gift'").bind(hh, ph.gift).first();
+    if (g ? isSecretFrom(JSON.parse(g.data), me, person) : ph.by !== me) return err('not_found', 404);
+    const m = ph.data.match(/^data:([^;]+);base64,(.*)$/);
+    return new Response(b64bytes(m[2]), { headers: { ...SEC, 'Content-Type': m[1], 'Cache-Control': 'private, max-age=31536000, immutable' } });
+  }
+  return err('not_found', 404);
+}
+
+/* Calendar file: opening it on a phone offers "Add to Calendar". */
+function ics(url) {
+  const t = clean(url.searchParams.get('t'), 120) || 'PresentPulse reminder';
+  const d = clean(url.searchParams.get('d'), 10).replace(/-/g, '');
+  const n = clean(url.searchParams.get('n'), 600);
+  if (!/^\d{8}$/.test(d)) return err('bad_date');
+  const esc = s => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,');
+  const next = new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + 1)).toISOString().slice(0, 10).replace(/-/g, '');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PresentPulse//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+    'UID:' + rid(16) + '@presentpulse', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + next,
+    'SUMMARY:' + esc(t), n ? 'DESCRIPTION:' + esc(n) : '', 'BEGIN:VALARM', 'TRIGGER:-PT15H', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(t), 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+  return new Response(body, { headers: { ...SEC, 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="presentpulse-reminder.ics"', 'Cache-Control': 'no-store' } });
+}
+
+/* ===== /admin backup upload page ===== */
+const ADMIN_HTML = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PresentPulse admin</title>
+<style>body{font:17px system-ui,sans-serif;max-width:520px;margin:30px auto;padding:0 16px;background:#fbf7f0;color:#2b1d14}h1{color:#b3202a}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:8px 0;border-radius:12px;border:1px solid #ccc}button{background:#1e6b3c;color:#fff;border:0;min-height:48px}#m{font-weight:600}</style></head>
+<body><h1>PresentPulse admin</h1><p>Backup way to install an app file (app.json). Normally GitHub installs it by itself.</p>
+<form id="f"><input type="password" id="pw" placeholder="Admin password" autocomplete="current-password"><input type="file" id="fl" accept=".json,application/json"><button>Install app file</button></form><p id="m"></p>
+<script>f.onsubmit=async e=>{e.preventDefault();m.textContent='Uploading...';const t=fl.files[0]?await fl.files[0].text():'';const r=await fetch('/admin/upload',{method:'POST',headers:{'X-Admin':pw.value},body:t});const j=await r.json().catch(()=>({}));m.textContent=j.ok?'Done: '+j.r:'Not installed: '+(j.error||r.status)}</script></body></html>`;
+async function admin(request, env, url) {
+  const db = env.DB;
+  if (url.pathname === '/admin') return new Response(ADMIN_HTML, { headers: { ...SEC, 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store' } });
+  if (url.pathname !== '/admin/upload' || request.method !== 'POST') return err('not_found', 404);
+  await ensure(db);
+  const ip = ipOf(request), lk = 'adminbad:' + ip, now = Date.now();
+  const bad = await db.prepare('SELECT n, exp FROM rl WHERE k = ?1').bind(lk).first();
+  if (bad && bad.exp > now && bad.n >= 5) return err('locked_try_later', 429);
+  const pw = request.headers.get('X-Admin') || '';
+  if (!env.ADMIN_PASSWORD || pw.length !== env.ADMIN_PASSWORD.length || (await sha(pw)) !== (await sha(env.ADMIN_PASSWORD))) {
+    await db.prepare('INSERT INTO rl (k, n, exp) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN exp < ?3 THEN 1 ELSE n + 1 END, exp = ?2').bind(lk, now + 3600e3, now).run();
+    return err('wrong_password', 403);
+  }
+  const text = await request.text();
+  const r = await installApp(db, text);
+  return r.startsWith('installed') ? json({ ok: true, r }) : err(r);
+}
+
+/* ===== Pages ===== */
+const WAIT = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>PresentPulse</title><body style="font:18px system-ui;text-align:center;padding:60px 20px;background:#b3202a;color:#fff"><h1>PresentPulse</h1><p>Almost ready. Check back in a few minutes.</p>';
+async function page(request, env, url) {
+  const a = await loadApp(env.DB);
+  const p = url.pathname;
+  if (!a) return new Response(WAIT, { status: 503, headers: { ...SEC, 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '120' } });
+  const bin = (b64, type) => new Response(b64bytes(b64), { headers: { ...SEC, 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' } });
+  if (p === '/' || p === '/index.html' || /^\/j\/[A-Za-z0-9]{4,12}$/.test(p)) {
+    const etag = '"' + a.ver + '"';
+    if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
+    return new Response(a.html, { headers: { ...SEC, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ETag: etag, 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" } });
+  }
+  if (p === '/sw.js') return new Response(a.sw, { headers: { ...SEC, 'Content-Type': 'application/javascript', 'Cache-Control': 'no-cache' } });
+  if (p === '/manifest.webmanifest') return new Response(a.manifest, { headers: { ...SEC, 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-cache' } });
+  if (p === '/icon.svg') return new Response(a.icon_svg, { headers: { ...SEC, 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' } });
+  if (p === '/icon-192.png') return bin(a.i192, 'image/png');
+  if (p === '/icon-512.png') return bin(a.i512, 'image/png');
+  if (p === '/apple-touch-icon.png') return bin(a.apple, 'image/png');
+  if (a.files && a.files[p]) return bin(a.files[p].b64, a.files[p].type);
+  return new Response('Not found', { status: 404, headers: SEC });
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname.startsWith('/api/')) return await api(request, env, url);
+      if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await admin(request, env, url);
+      return await page(request, env, url);
+    } catch (e) {
+      return err('server_error: ' + String(e && e.message || e).slice(0, 120), 500);
+    }
+  }
+};

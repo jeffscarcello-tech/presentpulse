@@ -1,0 +1,205 @@
+// Browser test: two phones (Jeff and Leslie), each its own browser storage, against the real Worker code.
+// node tests/browser.test.mjs [width]   (runs 390 and 1280 by default)
+import { createRequire } from 'module';
+import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+import { start } from './devserver.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const shots = path.join(here, 'shots'); fs.mkdirSync(shots, { recursive: true });
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  FAIL:', m); } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
+
+async function run(width) {
+  console.log(`--- ${width}px`);
+  const s = await start();
+  const browser = await chromium.launch();
+  const mk = async () => {
+    const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, serviceWorkers: 'allow' });
+    const page = await ctx.newPage(); const errs = [];
+    page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+    return { ctx, page, errs };
+  };
+  const jeff = await mk(), les = await mk();
+  const J = jeff.page, L = les.page;
+  const syncNow = p => p.evaluate(() => window.__presentpulse.sync());
+  const giftNames = p => p.$$eval('.list .gift .gname', els => els.map(e => e.textContent.trim()));
+
+  // Jeff starts a list
+  await J.goto(s.base + '/');
+  ok(await J.isVisible('text=Start our gift list'), 'welcome screen');
+  await J.fill('#wName', 'Jeff'); await J.click('text=Start our gift list');
+  await J.waitForSelector('#nav:not([hidden])');
+  ok((await J.textContent('#ver').catch(() => null)) === null, 'on gifts tab');
+  ok(await J.isVisible('text=Invite your partner'), 'invite banner');
+  // invite Leslie
+  await J.click('.banner [data-act=invite]');
+  await J.fill('#iName', 'Leslie'); await J.click('text=Make an invite');
+  await J.waitForSelector('.bigcode');
+  const code = (await J.textContent('.bigcode')).trim();
+  ok(/^[A-Z2-9]{6}$/.test(code), 'invite code shown');
+  ok(await J.isVisible('.qr svg'), 'QR shown');
+  const link = await J.getAttribute('[data-act=copy]', 'data-id');
+  ok(link.includes('/j/' + code + '?p='), 'invite link has code and person');
+  await J.screenshot({ path: path.join(shots, `invite-${width}.png`) });
+  await J.click('[data-act=close]');
+
+  // Leslie opens the link
+  await L.goto(link);
+  await L.waitForSelector('#jName');
+  ok((await L.inputValue('#jName')) === 'Leslie', 'name filled from link');
+  await L.click('#joinBox >> text=Join');
+  await L.waitForSelector('#nav:not([hidden])');
+  ok(!(await L.isVisible('text=Invite your partner')), 'no invite banner once partner joined');
+
+  // Jeff adds gifts quickly
+  await syncNow(J);
+  await J.click('#fab');
+  await J.fill('#eName', 'Slippers');
+  await J.click('#eFor >> text=Leslie');
+  await J.fill('#eCost', '60');
+  ok(await J.isVisible('text=Keep it secret from Leslie'), 'secret box appears for Leslie');
+  await J.fill('#eDecoy', 'Coal');
+  await J.setInputFiles('#ePhotos input[type=file]', { name: 'a.png', mimeType: 'image/png', buffer: PNG });
+  await J.waitForSelector('#ePhotos .ph img');
+  await J.screenshot({ path: path.join(shots, `editor-${width}.png`) });
+  await J.click('text=Save + add another');
+  await J.waitForSelector('#eName');
+  ok((await J.inputValue('#eName')) === '', 'form cleared for next gift');
+  await J.fill('#eName', 'Lego castle');
+  await J.click('#eFor >> text=Leslie');   // unselect Leslie (kept from last gift)
+  await J.click('[data-act=eaddperson]');
+  await J.fill('#pName', 'Emma'); await J.click('text=Save');
+  await J.waitForSelector('#eName');
+  ok(await J.isVisible('#eFor .chip.on >> text=Emma'), 'new person selected in editor');
+  await J.fill('#eCost', '80');
+  await J.click('[data-act=etype][data-id=santa]');
+  await J.click('[data-act=esave]');
+  // a shared gift for Emma + Leslie, not secret
+  await J.click('#fab'); await J.fill('#eName', 'Board game');
+  ok(await J.isVisible('#eFor .chip.on >> text=Emma'), 'last person pre-selected');
+  for (const n of ['Emma', 'Leslie']) if (!(await J.isVisible(`#eFor .chip.on >> text=${n}`))) await J.click(`#eFor >> text=${n}`);
+  await J.fill('#eCost', '40');
+  ok((await J.textContent('#eSplit')).includes('$20 each'), 'split shown in editor');
+  await J.click('[data-act=esecret][data-id=none]');
+  await J.click('[data-act=esave]');
+  await J.waitForTimeout(200);
+  let names = await giftNames(J);
+  ok(names.some(n => n.includes('Slippers')) && names.some(n => n.includes('Lego castle')) && names.some(n => n.includes('Board game')), 'Jeff list has 3 gifts');
+  ok(await J.isVisible('text=Leslie sees “Coal”'), 'Jeff sees what Leslie sees');
+  await syncNow(J);
+  ok((await J.textContent('#pill')).includes('Live'), 'pill Live after sync');
+  await J.screenshot({ path: path.join(shots, `gifts-jeff-${width}.png`) });
+
+  // Leslie sees updates without reload
+  await syncNow(L); await L.waitForTimeout(200);
+  names = await giftNames(L);
+  ok(names.some(n => n.includes('Coal')), 'Leslie sees Coal');
+  ok(!names.some(n => n.includes('Slippers')), 'Leslie does not see Slippers');
+  ok(!(await L.content()).includes('Slippers'), 'Slippers nowhere on Leslie page');
+  ok(names.some(n => n.includes('Lego castle')) && names.some(n => n.includes('Board game')), 'Leslie sees other gifts');
+  await L.click('.gift:has-text("Coal")');
+  ok(await L.isVisible('text=No peeking'), 'decoy opens read-only');
+  await L.click('text=OK, I won');
+  await L.screenshot({ path: path.join(shots, `gifts-leslie-${width}.png`) });
+
+  // Leslie goes offline, adds a secret gift for Jeff
+  await les.ctx.setOffline(true);
+  await L.evaluate(() => dispatchEvent(new Event('offline')));
+  await L.click('#fab'); await L.fill('#eName', 'Watch');
+  await L.click('#eFor >> text=Jeff'); await L.fill('#eCost', '300');
+  ok(await L.isVisible('text=Keep it secret from Jeff'), 'Leslie secret box for Jeff');
+  await L.fill('#eDecoy', 'Dirty socks');
+  await L.click('[data-act=esave]');
+  await L.evaluate(() => window.__presentpulse.sync());
+  ok(/waiting/.test(await L.textContent('#pill')), 'offline pill shows waiting');
+  await les.ctx.setOffline(false);
+  await L.evaluate(() => dispatchEvent(new Event('online')));
+  await L.waitForFunction(() => /Live/.test(document.querySelector('#pill').textContent), null, { timeout: 8000 });
+  ok(true, 'back online, Live');
+  // Jeff gets it within the normal 10 s check (no reload)
+  await J.waitForFunction(() => [...document.querySelectorAll('.gname')].some(e => e.textContent.includes('Dirty socks')), null, { timeout: 15000 }).then(() => ok(true, 'Jeff sees Dirty socks by himself'), () => ok(false, 'Jeff sees Dirty socks by himself'));
+  ok(!(await J.content()).includes('Watch'), 'Watch hidden from Jeff');
+
+  // status cycle + totals
+  await J.click('.gift:has-text("Lego castle") [data-act=cycle]');
+  ok((await J.textContent('.gift:has-text("Lego castle") [data-act=cycle]')).includes('Bought'), 'tap status: bought');
+  await J.click('[data-tab=people]');
+  const emma = await J.textContent('.person:has-text("Emma") .gsub');
+  ok(emma.includes('$100 spent of $120') || emma.includes('$80 spent of $100'), 'Emma totals with split: ' + emma);
+  const lesT = await J.textContent('.person:has-text("Leslie") .gsub');
+  ok(lesT.includes('of $80'), 'Leslie planned = 60 + 20: ' + lesT);
+  await J.screenshot({ path: path.join(shots, `people-${width}.png`) });
+
+  // Leslie's totals never include the hidden real price
+  await syncNow(L); await L.click('[data-tab=people]');
+  const lesView = await L.textContent('.person:has-text("Leslie") .gsub');
+  ok(lesView.includes('of $20'), 'Leslie sees only $20 (shared board game) for herself: ' + lesView);
+
+  // save for later + carry forward
+  await J.click('[data-tab=gifts]');
+  await J.click('.gift:has-text("Board game")');
+  await J.click('text=Save for later');
+  await J.click('[data-tab=later]');
+  ok(await J.isVisible('.gift:has-text("Board game")'), 'Board game in Later');
+  await J.click('.gift:has-text("Board game") [data-act=unlater]');
+  ok(!(await J.isVisible('.gift:has-text("Board game")')), 'back to this year');
+  await J.evaluate(() => { const pp = window.__presentpulse; pp.change('gift', { id: 'gOld1', name: 'Puzzle from last year', for: [], cost: 15, type: 'xmas', status: 'list', year: new Date().getFullYear() - 1, photos: [], receipt: [] }); pp.render(); });
+  await J.click('[data-tab=gifts]');
+  ok(await J.isVisible('text=never got bought'), 'carry banner');
+  await J.click('text=Pick gifts'); await J.click('text=Bring them over');
+  ok(await J.isVisible('.gift:has-text("Puzzle from last year")'), 'old gift brought over');
+
+  // reminder + calendar link
+  await J.click('.gift:has-text("Lego castle")');
+  await J.click('[data-act=emore]');
+  await J.fill('#eRemTitle', 'Return by'); await J.fill('#eRemDate', '2027-01-15');
+  const icsReq = jeff.ctx.waitForEvent('request', { predicate: r => r.url().includes('/api/ics?'), timeout: 5000 }).catch(() => null);
+  await J.click('[data-act=ecal]');
+  const rq = await icsReq;
+  ok(rq && rq.url().includes('d=2027-01-15') && rq.url().includes('Return%20by'), 'calendar file opens');
+  if (rq) { const rs = await rq.response().catch(() => null); ok(!rs || rs.status() === 200, 'calendar file served'); }
+  for (const pg of jeff.ctx.pages()) if (pg !== J) await pg.close();
+  await J.click('[data-act=esave]');
+  await J.click('[data-tab=later]');
+  ok(await J.isVisible('text=Return by'), 'reminder listed in Coming up');
+
+  // photo reaches the other Jeff screen? (photo upload queue empties)
+  await syncNow(J);
+  ok(await J.evaluate(() => Object.keys(window.__presentpulse.S.photoQ).length === 0), 'photo uploaded');
+
+  // delete + undo
+  await J.click('[data-tab=gifts]');
+  await J.click('.gift:has-text("Puzzle")'); await J.click('[data-act=edelete]'); await J.click('[data-act=edelete]');
+  ok(!(await J.isVisible('.gift:has-text("Puzzle")')), 'deleted');
+  await J.click('#toastAct');
+  ok(await J.isVisible('.gift:has-text("Puzzle")'), 'undo delete');
+
+  // settings: version, update check
+  await J.click('[data-tab=settings]');
+  ok((await J.textContent('#ver')).trim() === 'pp-dec09-t1' || /\S/.test(await J.textContent('#ver')), 'version shown');
+  await J.screenshot({ path: path.join(shots, `settings-${width}.png`) });
+  // pretend the server has a newer build: update banner
+  await J.route('**/api/health*', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, build: 'pp-newer' }) }));
+  await J.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await J.waitForSelector('#updbar:not([hidden])', { timeout: 4000 }).then(() => ok(true, 'update banner'), () => ok(false, 'update banner'));
+  await J.unroute('**/api/health*');
+
+  // reload keeps everything (offline copy)
+  await J.reload(); await J.waitForSelector('#nav:not([hidden])');
+  await J.click('[data-tab=gifts]');
+  ok((await giftNames(J)).length >= 4, 'data kept after reload');
+
+  // dark mode screenshot
+  await L.click('[data-tab=settings]'); await L.click('[data-act=theme][data-id=dark]'); await L.click('[data-tab=gifts]');
+  await L.screenshot({ path: path.join(shots, `dark-${width}.png`) });
+
+  ok(jeff.errs.length === 0, 'no errors on Jeff page: ' + jeff.errs.join(' | '));
+  ok(les.errs.length === 0, 'no errors on Leslie page: ' + les.errs.join(' | '));
+  await browser.close(); await s.close();
+}
+const widths = process.argv[2] ? [Number(process.argv[2])] : [390, 1280];
+for (const w of widths) await run(w);
+console.log(`browser tests: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

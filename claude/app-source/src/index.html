@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PresentPulse</title>
+<meta name="description" content="Christmas gifts, sorted. Together.">
+<meta name="theme-color" content="#b3202a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PresentPulse">
+<meta name="app-build" content="__BUILD__">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg?v=__BUILD__" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__BUILD__">
+<style>__CSS__</style>
+</head>
+<body>
+<header id="top" hidden>
+  <div class="flakes" aria-hidden="true"><i>❄</i><i>❅</i><i>❄</i><i>❆</i><i>❄</i><i>❅</i><i>❄</i><i>❆</i></div>
+  <div class="tl"><span class="brand">🎄 <b id="famname">PresentPulse</b></span><span id="pill" class="pill idle">Live</span></div>
+  <div class="tl2"><button id="yearbtn" class="yearbtn">2026 ▾</button><span id="xmas"></span></div>
+</header>
+<div id="updbar" class="updbar" hidden></div>
+<main id="app"></main>
+<button id="fab" class="fab" aria-label="Add a gift" hidden>+</button>
+<nav id="nav" hidden>
+  <button data-act="tab" data-tab="gifts"><span>🎁</span>Gifts</button>
+  <button data-act="tab" data-tab="people"><span>👪</span>People</button>
+  <button data-act="tab" data-tab="later"><span>💡</span>Later</button>
+  <button data-act="tab" data-tab="settings"><span>⚙️</span>Settings</button>
+</nav>
+<div id="sheet" class="sheet"><div id="sheetBody" class="sheetbody"></div></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script>__JS__</script>
+</body>
+</html>
