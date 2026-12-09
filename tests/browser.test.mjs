@@ -310,6 +310,19 @@ async function run(width) {
   ok(await L.evaluate(() => !lookSVG({ hair: '"><script>', skin: 'red;x', topC: 'url(x)' }).includes('script') && !lookSVG({ skin: 'red;x' }).includes('red;x')), 'unknown look values are cleaned');
   await L.click('[data-tab=gifts]');
 
+  // ===== t9: light bulb on Later adds an idea for later =====
+  await J.click('[data-tab=later]');
+  await J.click('[data-act=addlater]');
+  await J.waitForSelector('#eName');
+  ok((await J.textContent('.sh-head h2')).includes('later'), 'light bulb opens Idea for later');
+  await J.fill('#eName', 'Kayak for summer');
+  await J.click('[data-act=esave]');
+  await J.waitForSelector('.list .gift:has-text("Kayak for summer")').then(() => ok(true, 'idea saved on Later'), () => ok(false, 'idea saved on Later'));
+  ok(await J.evaluate(() => Object.values(window.__presentpulse.S.gifts).some(g => g.name === 'Kayak for summer' && g.later)), 'idea is marked later');
+  await J.click('#fab'); await J.waitForSelector('#eName');
+  ok((await J.textContent('.sh-head h2')).includes('later'), '+ on Later tab also adds an idea for later');
+  await J.click('[data-act=close]');
+
   // settings: version, update check
   await J.click('[data-tab=settings]');
   ok((await J.textContent('#ver')).trim() === JSON.parse(fs.readFileSync(path.join(here, '../claude/app-source/version.json'), 'utf8')).build, 'version shown matches build');

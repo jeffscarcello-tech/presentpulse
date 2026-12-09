@@ -352,9 +352,10 @@ function laterView() {
   rem.sort((a, b) => a.date.localeCompare(b.date)); rem.length = Math.min(rem.length, 15);
   return `<h2 class="h">💡 Saved for later</h2>
   <p class="muted small pad">Ideas for another time. Tap “Add to ${S.ui.year}” when it is time to buy.</p>
+  ${L.length ? `<button class="btn ghost wide addidea" data-act="addlater">💡 Add an idea for later</button>` : ''}
   <div class="list">${L.length ? L.map(g => `<div class="gift" data-act="open" data-id="${g.id}">${(g.photos || [])[0] ? `<img class="thumb" data-ph="${esc(g.photos[0])}" alt="">` : `<span class="thumb te">💡</span>`}
      <div class="gmain"><div class="gname">${esc(g.name)}</div><div class="gsub">for ${esc((g.for || []).map(personName).join(', ') || 'anyone')}${g.cost && !g.fake ? ' · ' + money(g.cost) : ''}</div></div>
-     ${g.fake ? '' : `<button class="btn small green" data-act="unlater" data-id="${g.id}">Add to ${S.ui.year}</button>`}</div>`).join('') : `<div class="empty"><div class="big">💡</div>No saved ideas yet. In any gift, tap <b>Save for later</b>.</div>`}</div>
+     ${g.fake ? '' : `<button class="btn small green" data-act="unlater" data-id="${g.id}">Add to ${S.ui.year}</button>`}</div>`).join('') : `<button class="empty tapadd" data-act="addlater"><span class="big">💡</span><b>No saved ideas yet</b><span>Tap the light bulb to jot one down for later, or tap <b>Save for later</b> in any gift.</span></button>`}</div>
   <h2 class="h">📅 Coming up</h2>
   <div class="list">${rem.length ? rem.map(x => `<div class="gift" data-act="open" data-id="${x.g.id}"><span class="thumb te">${x.e}</span><div class="gmain"><div class="gname">${esc(x.title)}</div><div class="gsub">${esc(fmtDate(x.date))} · ${esc(x.g.name)}</div></div></div>`).join('') : `<div class="empty small">Warranty dates, event days and return-by dates show here.</div>`}</div>`;
 }
@@ -494,7 +495,7 @@ function editGift(id, preset) {
 function drawEditor() {
   const d = E.d, st = secretTarget(d.for);
   openSheet(`
-  <div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${E.isNew ? 'Add a gift' : 'Edit gift'}</h2><span></span></div>
+  <div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${E.isNew ? (d.later ? 'Idea for later 💡' : 'Add a gift') : 'Edit gift'}</h2><span></span></div>
   <div class="form">
     <input id="eName" class="inp bigtxt" maxlength="120" placeholder="What's the gift?" value="${esc(d.name)}" autofocus enterkeyhint="done">
     ${linkRow(d)}
@@ -524,10 +525,10 @@ function drawEditor() {
     </div>
   </div>
   <div class="sh-foot">
-    <button class="btn primary big" data-act="esave">${E.isNew ? 'Save gift' : 'Save'}</button>
+    <button class="btn primary big" data-act="esave">${E.isNew ? (d.later ? '💡 Save for later' : 'Save gift') : 'Save'}</button>
     <div class="row">
       ${E.isNew ? `<button class="btn ghost" data-act="esaveadd">Save + add another</button>` : ''}
-      <button class="btn ghost" data-act="elater">${d.later ? '🎄 Back to ' + S.ui.year : '💡 Save for later'}</button>
+      <button class="btn ghost" data-act="elater">${d.later ? (E.isNew ? '🎄 Put on the ' + S.ui.year + ' list' : '🎄 Back to ' + S.ui.year) : '💡 Save for later'}</button>
       ${E.isNew ? '' : `<button class="btn ghost danger" data-act="edelete">Delete</button>`}
     </div>
     ${!E.isNew && E.d.by ? `<div class="muted small center">Added by ${esc(memberName(E.d.by))}</div>` : ''}
@@ -599,8 +600,8 @@ function saveGift(again) {
   if (fromWish && S.wishes[fromWish]) { change('wish', Object.assign({}, S.wishes[fromWish], { claimedBy: S.me, claimedGift: d.id })); }
   if (!d.later && Number(d.year) !== Number(S.ui.year)) S.ui.year = Number(d.year);
   render();
-  if (again) { const keep = { for: d.for.slice(), type: d.type, status: d.status, year: d.year }; editGift(null, keep); toast('Saved 🎁 Add the next one'); }
-  else { closeSheet(); toast(fromWish ? 'On the gift list 🎁 (they won\u2019t know)' : wasNew ? 'Gift saved 🎁' : 'Saved'); }
+  if (again) { const keep = { for: d.for.slice(), type: d.type, status: d.status, year: d.year, later: !!d.later }; editGift(null, keep); toast('Saved 🎁 Add the next one'); }
+  else { closeSheet(); toast(fromWish ? 'On the gift list 🎁 (they won\u2019t know)' : wasNew ? (d.later ? 'Saved for later 💡' : 'Gift saved 🎁') : 'Saved'); }
 }
 function showDecoy(g) {
   openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Top secret 🤫</h2><span></span></div>
@@ -908,6 +909,7 @@ document.addEventListener('click', async ev => {
     case 'rcal': return openCal(calUrl(false, S.gifts[id], 'return'));
     case 'addgift': return editGift(null);
     case 'addwish': return editWish(null);
+    case 'addlater': return editGift(null, { later: true });
     case 'wfilter': S.ui.wperson = id; save(); render(); return;
     case 'wopen': if (ev.target.closest('[data-act=wmove],[data-act=link]')) return; return editWish(id);
     case 'wfor': readWish(); W.d.for = id; return drawWish();
@@ -990,7 +992,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && $('#sheet').classList.contains('on')) closeSheet();
 });
 $('#sheet').addEventListener('click', ev => { if (ev.target.id === 'sheet') closeSheet(); });
-$('#fab').onclick = () => S.ui.tab === 'wishes' ? editWish(null) : editGift(null);
+$('#fab').onclick = () => S.ui.tab === 'wishes' ? editWish(null) : S.ui.tab === 'later' ? editGift(null, { later: true }) : editGift(null);
 $('#yearbtn').dataset.act = 'year';
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { soon(100); setTimeout(quietUpdateCheck, 400); } else { clearTimeout(syncTimer); save(); } });
 addEventListener('online', () => { failN = 0; soon(100); quietUpdateCheck(); });

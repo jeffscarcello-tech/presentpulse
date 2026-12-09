@@ -42,6 +42,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-09 pp-dec09-t9: on the Later tab, the big 💡 (or "Add an idea for later", or the +) opens the gift form as "Idea for later"; saving puts it straight on Later.
 - 2026-12-09 pp-dec09-t8: page no longer slides sideways on iPhone (store link box was under 16 px so iPhone zoomed in; all typing boxes now 16 px+, maximum-scale=1, no sideways overflow). People chips wrap instead of running off the edge. Long names cut to two lines with ... on lists. Calendar buttons shortened and equal width. New tests/layout.test.mjs checks every screen and popup at 375 and 390 px.
 - 2026-12-09 pp-dec09-t7: the big present (and star on Wishes) in the empty list opens Add, like the +. Return-by date now full width with three equal 14/30/90 days buttons; date boxes styled the same as other boxes on iPhone; store link row heights match.
 - 2026-12-09 pp-dec09-t6: cartoon avatar builder like DingSquad (22 hair styles, colours, glasses, height, tops incl. Xmas sweater, bottoms, Santa/elf hat, antlers, freckles, Random). Top bar is solid and its words moved below the iPhone frosted strip; snowflakes setting removed.
