@@ -11,14 +11,13 @@ Updated 2026-12-09 (first chat, v2).
 - LIVE site: not made yet. Needs Jeff's yes.
 
 ## Newest files
-- App build: pp-dec09-t2 (label: Wish lists, store links, return-by alerts) in test/app.json. Needs loader L2.
+- App build: pp-dec09-t3 (label: Person avatars) in test/app.json. Needs loader L2 (deployed).
 - App source: claude/app-source/src (build with build.mjs)
 - Site Worker source: claude/workers/loader.txt = L2, deployed to presentpulsetest 2026-12-09 19:06 UTC with Jeff's yes (SHA-256 512316e1...90dc, read back and matched).
 - Updater source: claude/workers/updater.txt (deployed, SHA-256 5dc7d3a1...ef4d)
-- Tests: tests/server.test.mjs (67 checks), tests/browser.test.mjs (69 checks per size, 390 and 1280 px), tests/qr.test.cjs
+- Tests: tests/server.test.mjs (67 checks), tests/browser.test.mjs (73 checks per size, 390 and 1280 px), tests/qr.test.cjs
 
 ## Waiting on Jeff
-- Make the GitHub repo public (Settings, Danger Zone, Change visibility) so the updater can install builds. Until then the site shows "Almost ready".
 - Optional: add the GitHub webhook for instant installs (steps in README).
 - Confirm the Report a problem address presentpulse@shotpulse.app reaches his inbox.
 - Try it on two real phones (Jeff and Leslie).

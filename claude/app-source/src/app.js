@@ -10,7 +10,7 @@ const thisYear = () => new Date().getFullYear();
 const TYPES = { xmas: { e: '🎁', n: 'Christmas' }, santa: { e: '🎅', n: 'Santa' }, stocking: { e: '🧦', n: 'Stocking' } };
 const STATUS = { list: { n: 'On the list', s: 'To buy' }, bought: { n: 'Bought', s: 'Bought' }, wrapped: { n: 'Wrapped', s: 'Wrapped' } };
 const DECOYS = ['A lump of coal', 'Dirty socks', 'One used sock', 'A potato', 'Fruitcake from 1987', 'An empty box', 'A pet rock', 'Expired coupons', 'Belly button lint', 'Half a sandwich', 'A very ugly sweater', 'Socks with holes', 'A rubber band ball', 'A single mitten', 'Last year’s calendar', 'A bag of sand', 'A broken umbrella', 'Half-used toothpaste', 'An IOU', 'A twig', 'A participation trophy', 'A box of air', 'Cold leftovers', 'A wet noodle', 'Reindeer droppings', 'A re-gifted candle'];
-const EMOJIS = ['', '🎅', '🤶', '🧝', '⛄', '🦌', '🐧', '🧸', '🎄', '⭐', '🍪', '🐶', '🐱', '👶', '👧', '👦', '👩', '👨', '👵', '👴', '🦊', '🦄', '⚽', '🎮'];
+const EMOJIS = ['', '🎅', '🤶', '🧑‍🎄', '🧝', '🧝‍♀️', '⛄', '☃️', '🦌', '🐻‍❄️', '🐧', '🧸', '🎄', '⭐', '🍪', '🍭', '🎀', '🔔', '🐶', '🐱', '👶', '👧', '👦', '👩', '👨', '👵', '👴', '🦊', '🦄', '🐰', '⚽', '🏒', '🎮', '🎨', '🎸', '📚'];
 const COLORS = ['#b3202a', '#1e6b3c', '#c98a12', '#2b5d9b', '#7b3fa0', '#c2185b', '#00796b', '#6d4c41'];
 
 /* ---------- state ---------- */
@@ -41,8 +41,9 @@ function toast(msg, act) {
 }
 function avatar(p, size = 34) {
   if (!p) return `<span class="av" style="width:${size}px;height:${size}px">?</span>`;
+  if (p.photo) return `<img class="av avp" data-ph="${esc(p.photo)}" alt="" style="width:${size}px;height:${size}px">`;
   let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) | 0;
-  const col = COLORS[Math.abs(h) % COLORS.length];
+  const col = p.color || COLORS[Math.abs(h) % COLORS.length];
   return `<span class="av" style="width:${size}px;height:${size}px;background:${p.emoji ? 'var(--chip)' : col};font-size:${Math.round(size * (p.emoji ? .6 : .45))}px">${p.emoji ? p.emoji : esc((p.name || '?').slice(0, 1).toUpperCase())}</span>`;
 }
 function xmasLine() {
@@ -87,6 +88,18 @@ function shrink(file, max, q) {
       const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); URL.revokeObjectURL(url);
       let d = c.toDataURL('image/jpeg', q); for (let qq = q - .12; d.length > 430000 && qq > .2; qq -= .12) d = c.toDataURL('image/jpeg', qq);
       ok(d);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error('not an image')); };
+    im.src = url;
+  });
+}
+function squarePhoto(file) {
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const s = Math.min(im.naturalWidth, im.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 320;
+      c.getContext('2d').drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, 320, 320); URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', .8));
     };
     im.onerror = () => { URL.revokeObjectURL(url); no(new Error('not an image')); };
     im.src = url;
@@ -251,7 +264,7 @@ function giftCard(g) {
   return `<div class="gift s-${g.status}${g.returned ? ' returned' : ''}" data-act="open" data-id="${g.id}">
     ${thumb}
     <div class="gmain"><div class="gname">${g.type !== 'xmas' ? `<span title="${t.n}">${t.e}</span> ` : ''}${esc(g.name || 'Gift')}</div>
-      <div class="gsub">for ${esc(forTxt)}${g.store ? ' · ' + esc(g.store) : ''}</div>
+      <div class="gsub"><span class="favs">${(g.for || []).slice(0, 4).map(id => avatar(S.people[id], 18)).join('')}</span>for ${esc(forTxt)}${g.store ? ' · ' + esc(g.store) : ''}</div>
       ${secret || rem ? `<div class="gtags">${secret}${rem}</div>` : ''}</div>
     <div class="gright">${g.fake ? '' : `<div class="price">${g.cost ? money(g.cost) : ''}</div>`}
       ${g.fake ? '' : `<button class="st ${g.status}" data-act="cycle" data-id="${g.id}">${STATUS[g.status] ? STATUS[g.status].s : 'To buy'}</button>`}</div>
@@ -602,8 +615,13 @@ function drawPerson() {
   openSheet(`<div class="sh-head"><button class="icon" data-act="${P.fromEditor ? 'pback' : 'close'}" aria-label="Close">✕</button><h2>${P.isNew ? 'Add a person' : 'Edit person'}</h2><span></span></div>
   <div class="form">
     <label class="lbl" for="pName">Name</label><input id="pName" class="inp bigtxt" maxlength="30" placeholder="e.g. Emma" value="${esc(d.name)}" autofocus>
-    <div class="lbl">Picture</div>
-    <div class="emojis">${EMOJIS.map(e => `<button class="${d.emoji === e ? 'on' : ''}" data-act="pemoji" data-id="${e}">${e || avatar(Object.assign({}, d, { emoji: '' }), 30)}</button>`).join('')}</div>
+    <div class="avpick">${avatar(d, 96)}<div class="avbtns">
+      <label class="btn ghost small">📷 Use a photo<input type="file" accept="image/*" hidden data-ph="avatar"></label>
+      ${d.photo ? `<button class="btn ghost small" data-act="pnophoto">Remove photo</button>` : ''}</div></div>
+    <div class="lbl">Or pick a Christmas face</div>
+    <div class="emojis">${EMOJIS.map(e => `<button class="${!d.photo && d.emoji === e ? 'on' : ''}" data-act="pemoji" data-id="${e}" aria-label="${e || 'First letter'}">${e || avatar(Object.assign({}, d, { emoji: '', photo: '' }), 30)}</button>`).join('')}</div>
+    <div class="lbl">Colour</div>
+    <div class="colors">${COLORS.map(c => `<button class="${(d.color || '') === c ? 'on' : ''}" data-act="pcolor" data-id="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}</div>
     ${d.member ? `<p class="muted small">${esc(d.name)} uses PresentPulse.</p>` : `<div class="rowx"><span>Uses PresentPulse<br><span class="muted small">Lets you keep gifts secret from them</span></span><button class="toggle ${d.app ? 'on' : ''}" data-act="papp"><i></i></button></div>`}
   </div>
   <div class="sh-foot"><button class="btn primary big" data-act="psave">Save</button>
@@ -702,7 +720,7 @@ function signedIn(r) {
 
 /* ---------- backup ---------- */
 async function backup() {
-  const ph = {}; for (const g of [...gifts(), ...wishes()]) for (const id of [...(g.photos || []), ...(g.receipt || [])]) { const d = await photoData(id); if (d) ph[id] = d; }
+  const ph = {}; for (const g of [...gifts(), ...wishes(), ...people().map(p => ({ photos: p.photo ? [p.photo] : [] }))]) for (const id of [...(g.photos || []), ...(g.receipt || [])]) { const d = await photoData(id); if (d) ph[id] = d; }
   const data = { app: 'presentpulse', build: APP.build, saved: new Date().toISOString(), family: S.hh, gifts: Object.values(S.gifts).filter(g => !g.fake), people: Object.values(S.people), wishes: Object.values(S.wishes), photos: ph };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' }), name = 'PresentPulse-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   const file = new File([blob], name, { type: 'application/json' });
@@ -716,7 +734,7 @@ async function restore(file) {
     if (d.app !== 'presentpulse') { toast('That is not a PresentPulse backup'); return; }
     let n = 0;
     for (const [id, v] of Object.entries(d.photos || {})) { await IDB.put(id, v); photoMem[id] = v; }
-    for (const p of d.people || []) if (!S.people[p.id] || S.people[p.id].updated < p.updated) { change('person', p); n++; }
+    for (const p of d.people || []) if (!S.people[p.id] || S.people[p.id].updated < p.updated) { change('person', p); if (p.photo && d.photos && d.photos[p.photo]) S.photoQ[p.photo] = p.id; n++; }
     for (const w of d.wishes || []) if (!S.wishes[w.id] || S.wishes[w.id].updated < w.updated) { change('wish', w); (w.photos || []).forEach(id => { if (d.photos && d.photos[id]) S.photoQ[id] = w.id; }); n++; }
     for (const g of d.gifts || []) if (!S.gifts[g.id] || S.gifts[g.id].updated < g.updated) { if (S.gifts[g.id] && S.gifts[g.id].fake) continue; change('gift', g); [...(g.photos || []), ...(g.receipt || [])].forEach(id => { if (d.photos && d.photos[id]) S.photoQ[id] = g.id; }); n++; }
     save(); render(); toast(n ? `Restored ${n} item${n > 1 ? 's' : ''}` : 'Everything was already here');
@@ -866,7 +884,9 @@ document.addEventListener('click', async ev => {
     }
     case 'egcal': { const u = calUrl(true); if (u) window.open(u, '_blank'); return; }
     /* person */
-    case 'pemoji': P.d.name = $('#pName').value; P.d.emoji = id; return drawPerson();
+    case 'pemoji': P.d.name = $('#pName').value; P.d.emoji = id; P.d.photo = ''; return drawPerson();
+    case 'pcolor': P.d.name = $('#pName').value; P.d.color = id; P.d.emoji = ''; P.d.photo = ''; return drawPerson();
+    case 'pnophoto': P.d.name = $('#pName').value; P.d.photo = ''; return drawPerson();
     case 'papp': P.d.name = $('#pName').value; P.d.app = !P.d.app; return drawPerson();
     case 'psave': return savePerson();
     case 'pback': { const keep = E; P = null; E = keep; return E ? drawEditor() : closeSheet(); }
@@ -911,6 +931,11 @@ document.addEventListener('paste', ev => {
 });
 document.addEventListener('change', async ev => {
   const t = ev.target;
+  if (t.dataset && t.dataset.ph === 'avatar' && P) {
+    P.d.name = $('#pName').value;
+    try { const d = await squarePhoto(t.files[0]); const pid = 'f' + uid(); await IDB.put(pid, d); photoMem[pid] = d; S.photoQ[pid] = P.d.id; P.d.photo = pid; } catch (e) { toast('That file is not a picture'); }
+    return drawPerson();
+  }
   if (t.dataset && t.dataset.ph && W) { readWish(); const ids = await addPhotoFiles([...t.files], false); W.d.photos.push(...ids); drawWish(); return; }
   if (t.dataset && t.dataset.ph && E) { readEditor(); const ids = await addPhotoFiles([...t.files], t.dataset.ph === 'receipt'); E.d[t.dataset.ph].push(...ids); if (t.dataset.ph === 'receipt') E.more = true; drawEditor(); }
   if (t.id === 'restoreFile' && t.files[0]) restore(t.files[0]);

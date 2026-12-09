@@ -166,3 +166,8 @@ nav button.on{color:var(--red);background:var(--chip)}
 .gift.taken{opacity:.7}
 .gift.wish{border-left-color:var(--gold)}
 nav button{font-size:.7rem}
+.av.avp{object-fit:cover;display:inline-block;background:var(--chip)}
+.avpick{display:flex;align-items:center;gap:14px;margin:12px 0 4px}.avpick .av{box-shadow:0 0 0 4px var(--gold);font-size:44px}
+.avbtns{display:flex;flex-direction:column;gap:6px}.avbtns label{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.colors{display:flex;flex-wrap:wrap;gap:8px}.colors button{width:40px;height:40px;border-radius:50%}.colors button.on{outline:3px solid var(--ink);outline-offset:2px}
+.favs{display:inline-flex;margin-right:6px;vertical-align:-4px}.favs .av{margin-right:-5px;border:2px solid var(--card);font-size:9px!important}

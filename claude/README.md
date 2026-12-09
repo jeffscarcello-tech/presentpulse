@@ -18,6 +18,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - Wish lists (Wishes tab): anyone adds wishes for any person (record kind `wish`). "Add to gifts" opens the gift editor filled from the wish (photos copied) and marks the wish `claimedBy` the giver. The server never sends the claim to the person who wished, and keeps the claim when they edit the wish.
 - Store links: paste a link into the name or link box (or tap Fill in). The server (/api/unfurl, signed-in only, 60 an hour per family) reads the page's product name, price, store and picture (JSON-LD Product, og/twitter/product meta tags). Some big stores block this; the link is still saved.
 - Return-by: bought gifts get a Return by date (quick 14/30/90 days from the bought date). A red banner shows returns due within 14 days; Keeping it or Returned it clears it. Returned gifts no longer count in totals. Return dates are listed under Later > Coming up and can go to the calendar.
+- Avatars: a person's `photo` (photo id, 320 px square), `emoji` or `color`. Person photos sync like gift photos.
 - Reminders: title + date on a gift, listed under Later > Coming up, with Add to my calendar (/api/ics file) and Google Calendar.
 
 ## Server (claude/workers/loader.txt)
@@ -38,5 +39,6 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-09 pp-dec09-t3: person avatars (photo cropped square, Christmas emoji faces, or a colour with the first letter), shown on People, chips and gift cards. No server change.
 - 2026-12-09 pp-dec09-t2 + loader L2: shared wish lists that move onto the gift list (claim hidden from the wisher), paste a store link to fill in a gift or wish, return-by dates with alert banner, Keeping it / Returned it.
 - 2026-12-09 pp-dec09-t1: first version. Family list with invite code/QR, gifts with people, cost split, photos, receipt, store, note, reminder + calendar, status, Christmas/Santa/Stocking, save for later, bring forward from past years, secret gifts with funny fakes, totals per person, backup/restore, update check, report a problem, dark mode, snow.

@@ -240,6 +240,25 @@ async function run(width) {
   await J.click('[data-act=rkeep]');
   ok(!(await J.isVisible('text=Return coming up')), 'keeping it clears the banner');
 
+  // ===== v3: avatars =====
+  await J.click('[data-tab=people]');
+  await J.click('.person:has-text("Emma") [data-act=editperson]');
+  await J.setInputFiles('input[data-ph=avatar]', { name: 'emma.png', mimeType: 'image/png', buffer: PNG });
+  await J.waitForSelector('.avpick img.avp');
+  await J.click('[data-act=psave]');
+  await J.waitForSelector('.person:has-text("Emma") img.avp');
+  ok(await J.isVisible('.person:has-text("Emma") img.avp'), 'Emma photo avatar on People');
+  await J.click('.person:has-text("Jeff") [data-act=editperson]');
+  await J.click('[data-act=pemoji][data-id="🎅"]');
+  await J.click('[data-act=psave]');
+  ok((await J.textContent('.person:has-text("Jeff") .av')).includes('🎅'), 'Jeff emoji avatar');
+  await J.screenshot({ path: path.join(shots, `avatars-${width}.png`) });
+  await syncNow(J); await syncNow(L);
+  await L.click('[data-tab=people]');
+  await L.waitForFunction(() => { const i = document.querySelector('.person img.avp'); return i && i.src.startsWith('data:image'); }, null, { timeout: 8000 }).then(() => ok(true, 'Leslie sees Emma photo avatar'), () => ok(false, 'Leslie sees Emma photo avatar'));
+  await L.click('[data-tab=gifts]');
+  ok(await L.isVisible('.gift .favs img.avp'), 'avatar on gift cards');
+
   // settings: version, update check
   await J.click('[data-tab=settings]');
   ok((await J.textContent('#ver')).trim() === JSON.parse(fs.readFileSync(path.join(here, '../claude/app-source/version.json'), 'utf8')).build, 'version shown matches build');
