@@ -3,7 +3,7 @@
 Christmas gift tracker that Jeff and Leslie share between their phones.
 
 ## The app
-- One file built from claude/app-source/src: index.html, app.css, app.js, qr.js, sw.js, manifest.json, icon.svg, assets/*.png.
+- One file built from claude/app-source/src: index.html, app.css, app.js, qr.js, look.js, sw.js, manifest.json, icon.svg, assets/*.png.
 - Build: `node claude/app-source/build.mjs` writes dist/app.json and dist/build.txt. Copy both to test/ and push to main. Icons come from src/assets (redraw with make-icons.mjs if the logo changes), or from the previous bundle (BASE).
 - Every version: new build name in version.json (no apostrophes in the label). The build name is the service-worker cache name (`presentpulse-<build>`) and is shown in Settings.
 - `window.__presentpulse` exposes internals for tests.
@@ -18,7 +18,9 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - Wish lists (Wishes tab): anyone adds wishes for any person (record kind `wish`). "Add to gifts" opens the gift editor filled from the wish (photos copied) and marks the wish `claimedBy` the giver. The server never sends the claim to the person who wished, and keeps the claim when they edit the wish.
 - Store links: paste a link into the name or link box (or tap Fill in). The server (/api/unfurl, signed-in only, 60 an hour per family) reads the page's product name, price, store and picture (JSON-LD Product, og/twitter/product meta tags). Some big stores block this; the link is still saved.
 - Return-by: bought gifts get a Return by date (quick 14/30/90 days from the bought date). A red banner shows returns due within 14 days; Keeping it or Returned it clears it. Returned gifts no longer count in totals. Return dates are listed under Later > Coming up and can go to the calendar.
-- Avatars: a person's `photo` (photo id, 320 px square), `emoji` or `color`. Person photos sync like gift photos.
+- Avatars: a person's `photo` (photo id, 320 px square), `look` (cartoon), `emoji` or `color`, used in that order. Person photos sync like gift photos.
+- Cartoon looks (src/look.js, styled after Jeff's DingSquad "My look"): `look` = {g, skin, hair, hairC, eye, glasses, height, top, topC, bot, botC, extra, freckles}. Drawn as SVG (round head, or whole body in the builder). Every value is checked against the lists in LOOK before drawing, because looks come from other phones. Christmas extras: Santa hat, elf hat, antlers, Xmas sweater.
+- Top bar: iOS home-screen apps now get a frosted strip over the top ~90 pt that smears whatever is under it. The bar is one solid colour (no gradient, shadow, overlay, snowflakes) and, in the home-screen app, its words start 34 px below the status bar so they sit under the strip, not in it.
 - Reminders: title + date on a gift, listed under Later > Coming up, with Add to my calendar (/api/ics file) and Google Calendar.
 
 ## Server (claude/workers/loader.txt)
@@ -39,6 +41,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-09 pp-dec09-t6: cartoon avatar builder like DingSquad (22 hair styles, colours, glasses, height, tops incl. Xmas sweater, bottoms, Santa/elf hat, antlers, freckles, Random). Top bar is solid and its words moved below the iPhone frosted strip; snowflakes setting removed.
 - 2026-12-09 pp-dec09-t5: still blurry for Jeff after t4, so: no animation inside the top bar (snowflakes are still), no position:sticky anywhere (sheets scroll in the middle instead). Tests check both.
 - 2026-12-09 pp-dec09-t4: top bar is position fixed (sticky headers are blurry on iPhone; same fix as Scarce), fitTop() pads the page; softer snowflakes.
 - 2026-12-09 pp-dec09-t3: person avatars (photo cropped square, Christmas emoji faces, or a colour with the first letter), shown on People, chips and gift cards. No server change.

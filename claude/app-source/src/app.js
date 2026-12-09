@@ -42,6 +42,7 @@ function toast(msg, act) {
 function avatar(p, size = 34) {
   if (!p) return `<span class="av" style="width:${size}px;height:${size}px">?</span>`;
   if (p.photo) return `<img class="av avp" data-ph="${esc(p.photo)}" alt="" style="width:${size}px;height:${size}px">`;
+  if (p.look) { const svg = lookSVG(p.look, 'head'); if (svg) return `<span class="av avl" style="width:${size}px;height:${size}px">${svg}</span>`; }
   let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) | 0;
   const col = p.color || COLORS[Math.abs(h) % COLORS.length];
   return `<span class="av" style="width:${size}px;height:${size}px;background:${p.emoji ? 'var(--chip)' : col};font-size:${Math.round(size * (p.emoji ? .6 : .45))}px">${p.emoji ? p.emoji : esc((p.name || '?').slice(0, 1).toUpperCase())}</span>`;
@@ -367,7 +368,6 @@ function settingsView() {
   </div>
   <h2 class="h">✨ Look</h2>
   <div class="card">
-    <div class="rowx"><span>Snowflakes in the top bar</span><button class="toggle ${S.prefs.snow ? 'on' : ''}" data-act="snow" aria-pressed="${!!S.prefs.snow}"><i></i></button></div>
     <div class="seg">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button class="${S.prefs.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${n}</button>`).join('')}</div>
   </div>
   <h2 class="h">💾 Backup</h2>
@@ -394,7 +394,7 @@ function openSheet(html, cls = '') {
   const sh = $('#sheet'); sh.className = 'sheet on ' + cls; $('#sheetBody').innerHTML = html; document.body.classList.add('noscroll');
   hydratePhotos(sh); const f = $('[autofocus]', sh); if (f && matchMedia('(pointer:fine)').matches) f.focus();
 }
-function closeSheet() { $('#sheet').className = 'sheet'; $('#sheetBody').innerHTML = ''; document.body.classList.remove('noscroll'); E = null; W = null; }
+function closeSheet() { $('#sheet').className = 'sheet'; $('#sheetBody').innerHTML = ''; document.body.classList.remove('noscroll'); E = null; W = null; LB = null; }
 
 /* gift editor */
 let E = null, W = null;
@@ -622,16 +622,44 @@ function drawPerson() {
   <div class="form">
     <label class="lbl" for="pName">Name</label><input id="pName" class="inp bigtxt" maxlength="30" placeholder="e.g. Emma" value="${esc(d.name)}" autofocus>
     <div class="avpick">${avatar(d, 96)}<div class="avbtns">
+      <button class="btn primary small" data-act="lkopen">🎨 ${d.look ? 'Change cartoon look' : 'Make a cartoon look'}</button>
       <label class="btn ghost small">📷 Use a photo<input type="file" accept="image/*" hidden data-ph="avatar"></label>
       ${d.photo ? `<button class="btn ghost small" data-act="pnophoto">Remove photo</button>` : ''}</div></div>
     <div class="lbl">Or pick a Christmas face</div>
-    <div class="emojis">${EMOJIS.map(e => `<button class="${!d.photo && d.emoji === e ? 'on' : ''}" data-act="pemoji" data-id="${e}" aria-label="${e || 'First letter'}">${e || avatar(Object.assign({}, d, { emoji: '', photo: '' }), 30)}</button>`).join('')}</div>
+    <div class="emojis">${EMOJIS.map(e => `<button class="${!d.photo && !d.look && d.emoji === e ? 'on' : ''}" data-act="pemoji" data-id="${e}" aria-label="${e || 'First letter'}">${e || avatar(Object.assign({}, d, { emoji: '', photo: '' }), 30)}</button>`).join('')}</div>
     <div class="lbl">Colour</div>
     <div class="colors">${COLORS.map(c => `<button class="${(d.color || '') === c ? 'on' : ''}" data-act="pcolor" data-id="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}</div>
     ${d.member ? `<p class="muted small">${esc(d.name)} uses PresentPulse.</p>` : `<div class="rowx"><span>Uses PresentPulse<br><span class="muted small">Lets you keep gifts secret from them</span></span><button class="toggle ${d.app ? 'on' : ''}" data-act="papp"><i></i></button></div>`}
   </div>
   <div class="sh-foot"><button class="btn primary big" data-act="psave">Save</button>
   ${!P.isNew && !d.member && d.id !== myPerson() ? `<button class="btn ghost danger wide" data-act="pdelete">Remove ${esc(d.name)}</button>` : ''}</div>`);
+}
+/* cartoon look builder ("My look") */
+let LB = null;
+function openLook() { LB = { l: lookClean(P.d.look) || lookRandom() }; drawLook(true); }
+function drawLook(first) {
+  const l = LB.l, f = $('#lkForm'), y = !first && f ? f.scrollTop : 0;
+  const tiles = (k, list, pic) => `<div class="lktiles">${list.map(([v, t]) => `<button class="lktile ${l[k] === v ? 'on' : ''}" data-act="lkset" data-k="${k}" data-id="${v}" aria-label="${t}">${pic ? pic(v) : ''}<span>${t}</span></button>`).join('')}</div>`;
+  const words = (k, list) => `<div class="lkwords">${list.map(([v, t]) => `<button class="lkword ${l[k] === v ? 'on' : ''}" data-act="lkset" data-k="${k}" data-id="${v}">${t}</button>`).join('')}</div>`;
+  const dots = (k, list, lbl) => `<div class="lkdots">${list.map((c, i) => `<button class="lkdot ${l[k] === c ? 'on' : ''}" data-act="lkset" data-k="${k}" data-id="${c}" style="background:${c}" aria-label="${lbl} ${i + 1}"></button>`).join('')}</div>`;
+  const bar = h => `<span class="lkbar" style="height:${h}px"></span>`;
+  openSheet(`<div class="sh-head"><button class="icon" data-act="lkcancel" aria-label="Close">✕</button><h2>My look</h2><span></span></div>
+  <div class="lkstage"><div class="lkfig">${lookSVG(l, 'body')}</div><div class="lkside"><div class="lkface">${lookSVG(l, 'head')}</div><button class="lkrand" data-act="lkrand">🎲 Random</button></div></div>
+  <div class="form lkform" id="lkForm">
+    <div class="lbl">Girl or boy?</div>${words('g', [['girl', 'Girl'], ['boy', 'Boy']])}
+    <div class="lbl">Skin tone</div>${dots('skin', LOOK.skins, 'Skin tone')}
+    <div class="lbl">Hair style</div>${tiles('hair', LOOK.hairs, v => lookHairTile(l, v))}
+    <div class="lbl">Hair colour</div>${dots('hairC', LOOK.hairCols, 'Hair colour')}
+    <div class="lbl">Eye colour</div>${dots('eye', LOOK.eyes, 'Eye colour')}
+    <div class="lbl">Glasses</div>${tiles('glasses', LOOK.glasses, v => lookSVG(Object.assign({}, l, { glasses: v, extra: 'none' }), 'head'))}
+    <div class="lbl">Height</div>${tiles('height', LOOK.heights, v => bar({ short: 26, average: 36, tall: 46 }[v]))}
+    <div class="lbl">Top</div>${words('top', LOOK.topTypes)}${dots('topC', LOOK.tops, 'Top colour')}
+    <div class="lbl">Bottoms</div>${words('bot', LOOK.botTypes)}${dots('botC', LOOK.bottoms, 'Bottoms colour')}
+    <div class="lbl">Extras</div>${tiles('extra', LOOK.extras, v => lookSVG(Object.assign({}, l, { extra: v }), 'head'))}
+    <div class="rowx"><span>Freckles</span><button class="toggle ${l.freckles ? 'on' : ''}" data-act="lkfreck" aria-label="Freckles"><i></i></button></div>
+  </div>
+  <div class="sh-foot lkfoot"><button class="btn ghost big" data-act="lkcancel">Cancel</button><button class="btn primary big" data-act="lksave">Save ✓</button></div>`, 'looksheet');
+  const nf = $('#lkForm'); if (nf && y) nf.scrollTop = y;
 }
 function savePerson() {
   const d = P.d; d.name = $('#pName').value.trim();
@@ -890,8 +918,14 @@ document.addEventListener('click', async ev => {
     }
     case 'egcal': { const u = calUrl(true); if (u) window.open(u, '_blank'); return; }
     /* person */
-    case 'pemoji': P.d.name = $('#pName').value; P.d.emoji = id; P.d.photo = ''; return drawPerson();
-    case 'pcolor': P.d.name = $('#pName').value; P.d.color = id; P.d.emoji = ''; P.d.photo = ''; return drawPerson();
+    case 'pemoji': P.d.name = $('#pName').value; P.d.emoji = id; P.d.photo = ''; P.d.look = null; return drawPerson();
+    case 'pcolor': P.d.name = $('#pName').value; P.d.color = id; P.d.emoji = ''; P.d.photo = ''; P.d.look = null; return drawPerson();
+    case 'lkopen': P.d.name = $('#pName').value; return openLook();
+    case 'lkset': { const k = el.dataset.k; if (!LB || !(k in LB.l)) return; LB.l[k] = id; if (k === 'g' && !(id === 'boy' ? LOOK.boyHair : LOOK.girlHair).includes(LB.l.hair)) LB.l.hair = id === 'boy' ? 'short' : 'long'; return drawLook(); }
+    case 'lkfreck': if (LB) { LB.l.freckles = !LB.l.freckles; drawLook(); } return;
+    case 'lkrand': if (LB) { LB.l = lookRandom(LB.l.g); drawLook(); } return;
+    case 'lksave': if (LB && P) { P.d.look = lookClean(LB.l); P.d.photo = ''; P.d.emoji = ''; } LB = null; return drawPerson();
+    case 'lkcancel': LB = null; return P ? drawPerson() : closeSheet();
     case 'pnophoto': P.d.name = $('#pName').value; P.d.photo = ''; return drawPerson();
     case 'papp': P.d.name = $('#pName').value; P.d.app = !P.d.app; return drawPerson();
     case 'psave': return savePerson();

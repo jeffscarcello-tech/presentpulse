@@ -47,6 +47,8 @@ async function run(width) {
   ok(await J.evaluate(() => [...document.querySelectorAll('#top *')].every(e => getComputedStyle(e).animationName === 'none')), 'nothing moves inside the top bar');
   ok(await J.evaluate(() => [...document.styleSheets].every(ss => [...ss.cssRules].every(r => !/position:\s*sticky/.test(r.cssText)))), 'no sticky positioning anywhere');
   ok(hdr.mt >= hdr.hb - 1, 'content starts below the top bar: ' + JSON.stringify(hdr));
+  ok(await J.evaluate(() => { const h = document.querySelector('#top'), cs = getComputedStyle(h);
+    return cs.backgroundImage === 'none' && cs.boxShadow === 'none' && getComputedStyle(h, '::after').content === 'none' && !h.querySelector('.flakes'); }), 'top bar is one solid colour, nothing see-through');
   // invite Leslie
   await J.click('.banner [data-act=invite]');
   await J.fill('#iName', 'Leslie'); await J.click('text=Make an invite');
@@ -263,6 +265,45 @@ async function run(width) {
   await L.waitForFunction(() => { const i = document.querySelector('.person img.avp'); return i && i.src.startsWith('data:image'); }, null, { timeout: 8000 }).then(() => ok(true, 'Leslie sees Emma photo avatar'), () => ok(false, 'Leslie sees Emma photo avatar'));
   await L.click('[data-tab=gifts]');
   ok(await L.isVisible('.gift .favs img.avp'), 'avatar on gift cards');
+
+  // ===== v6: cartoon looks ("My look", like DingSquad) =====
+  await J.click('[data-tab=people]');
+  await J.click('.person:has-text("Leslie") [data-act=editperson]');
+  await J.click('[data-act=lkopen]');
+  await J.waitForSelector('.looksheet .lkstage .lkbody');
+  ok(await J.locator('.lktile[data-k=hair]').count() === 22, '22 hair styles');
+  ok(await J.locator('.lktile[data-k=hair] svg').count() === 22, 'hair tiles have pictures');
+  for (const t of ['Santa hat', 'Elf hat', 'Antlers', 'Headphones']) ok(await J.isVisible(`.lktile[data-k=extra]:has-text("${t}")`), 'extra ' + t);
+  ok(await J.isVisible('.lkword[data-id=sweater]'), 'Christmas sweater top');
+  ok(await J.locator('.lkdot[data-k=hairC]').count() === 15 && await J.locator('.lkdot[data-k=skin]').count() === 8, '15 hair colours, 8 skin tones');
+  await J.click('[data-act=lkset][data-k=g][data-id=girl]');
+  await J.click('[data-act=lkset][data-k=hair][data-id=ponytail]');
+  await J.click('[data-act=lkset][data-k=extra][data-id=santa]');
+  await J.click('[data-act=lkset][data-k=top][data-id=sweater]');
+  await J.click('[data-act=lkset][data-k=height][data-id=tall]');
+  await J.click('[data-act=lkfreck]');
+  ok(await J.evaluate(() => document.querySelector('#lkForm').scrollTop > 0), 'builder keeps its scroll place after a tap');
+  await J.screenshot({ path: path.join(shots, `look-builder-${width}.png`) });
+  const before = await J.innerHTML('.lkstage .lkfig');
+  await J.click('[data-act=lkrand]');
+  ok((await J.innerHTML('.lkstage .lkfig')) !== before, 'Random changes the look');
+  await J.click('[data-act=lkcancel]');
+  ok(await J.isVisible('[data-act=psave]') && !(await J.isVisible('.avpick .avl')), 'Cancel goes back with no change');
+  await J.click('[data-act=lkopen]');
+  await J.click('[data-act=lkset][data-k=hair][data-id=bun]');
+  await J.click('[data-act=lkset][data-k=extra][data-id=elf]');
+  await J.click('[data-act=lksave]');
+  await J.waitForSelector('.avpick .av.avl svg');
+  await J.click('[data-act=psave]');
+  await J.waitForSelector('.person:has-text("Leslie") .av.avl svg');
+  ok(true, 'Leslie cartoon avatar on People');
+  await J.screenshot({ path: path.join(shots, `looks-${width}.png`) });
+  await syncNow(J); await syncNow(L);
+  await L.click('[data-tab=people]');
+  await L.waitForSelector('.person:has-text("Leslie") .av.avl svg', { timeout: 8000 }).then(() => ok(true, 'look syncs to the other phone'), () => ok(false, 'look syncs to the other phone'));
+  // bad look values from another phone are ignored, not drawn
+  ok(await L.evaluate(() => !lookSVG({ hair: '"><script>', skin: 'red;x', topC: 'url(x)' }).includes('script') && !lookSVG({ skin: 'red;x' }).includes('red;x')), 'unknown look values are cleaned');
+  await L.click('[data-tab=gifts]');
 
   // settings: version, update check
   await J.click('[data-tab=settings]');
