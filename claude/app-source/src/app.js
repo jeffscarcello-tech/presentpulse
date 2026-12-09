@@ -300,7 +300,7 @@ function giftsView() {
     <div><b>${money(Math.max(0, pt.planned - pt.spent))}</b><span>still to buy</span></div>
     <div><b>${pt.n}</b><span>gift${pt.n === 1 ? '' : 's'}</span></div>
   </div>
-  <div class="chips scroll">
+  <div class="chips wrap">
     <button class="chip ${!S.ui.person ? 'on' : ''}" data-act="fperson" data-id="">Everyone</button>
     ${people().map(p => `<button class="chip ${S.ui.person === p.id ? 'on' : ''}" data-act="fperson" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}
     <button class="chip add" data-act="newperson">+ Person</button>
@@ -408,7 +408,7 @@ function wishesView() {
   open.sort(sorter); taken.sort(sorter);
   return `<h2 class="h">🌟 Wish lists</h2>
   <p class="muted small pad">Everyone adds what they would love. Tap <b>Add to gifts</b> to put a wish on your gift list. The person who wished never sees that it was picked.</p>
-  <div class="chips scroll">
+  <div class="chips wrap">
     <button class="chip ${!f ? 'on' : ''}" data-act="wfilter" data-id="">Everyone</button>
     ${people().map(p => `<button class="chip ${f === p.id ? 'on' : ''}" data-act="wfilter" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}
   </div>
@@ -519,7 +519,7 @@ function drawEditor() {
       <label class="lbl" for="eNote">Note</label><textarea id="eNote" class="inp" rows="3" maxlength="1000" placeholder="Size, colour, link, gift receipt…">${esc(d.note)}</textarea>
       <div class="lbl">Reminder (warranty, event day, return by…)</div>
       <div class="two"><input id="eRemTitle" class="inp" maxlength="80" placeholder="e.g. Warranty ends" value="${esc(d.remTitle)}"><input id="eRemDate" class="inp" type="date" value="${esc(d.remDate)}"></div>
-      <div class="row"><button class="btn ghost small" data-act="ecal">📅 Add to my calendar</button><button class="btn ghost small" data-act="egcal">Google Calendar</button></div>
+      <div class="row even"><button class="btn ghost small" data-act="ecal">📅 My calendar</button><button class="btn ghost small" data-act="egcal">Google Calendar</button></div>
       <label class="lbl" for="eYear">Christmas year</label><select id="eYear" class="inp">${[...new Set([...years(), thisYear() + 1, Number(d.year) || thisYear()])].sort((a, b) => b - a).map(y => `<option ${Number(d.year) === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
     </div>
   </div>
@@ -560,7 +560,7 @@ function returnRow(d) {
   return `<div class="retbox"><div class="lbl">↩ Return by (optional)</div>
     <input id="eReturn" class="inp" type="date" value="${esc(d.returnBy || '')}" aria-label="Return by date">
     <div class="retdays">${[14, 30, 90].map(n => `<button class="btn ghost" data-act="eret" data-id="${n}">${n} days</button>`).join('')}</div>
-    ${d.returnBy ? `<div class="row"><button class="btn ghost small" data-act="eretcal">📅 Add to calendar</button>${d.kept ? '<span class="muted small">Marked as keeping it</span>' : `<button class="btn ghost small" data-act="eretclear">No return date</button>`}</div>` : `<div class="muted small">Days counted from ${esc(fmtDate(base))}. You get a reminder banner 2 weeks before.</div>`}</div>`;
+    ${d.returnBy ? `<div class="row even"><button class="btn ghost small" data-act="eretcal">📅 Calendar</button>${d.kept ? '<span class="muted small">Marked as keeping it</span>' : `<button class="btn ghost small" data-act="eretclear">No return date</button>`}</div>` : `<div class="muted small">Days counted from ${esc(fmtDate(base))}. You get a reminder banner 2 weeks before.</div>`}</div>`;
 }
 let unfurlSeq = 0;
 async function unfurlInto(target, url) {

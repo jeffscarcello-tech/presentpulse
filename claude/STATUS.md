@@ -1,6 +1,6 @@
 # PresentPulse status
 
-Updated 2026-12-09 (first chat, t7).
+Updated 2026-12-09 (first chat, t8).
 
 ## Installed
 - TEST site: https://presentpulsetest.jeffscarcello.workers.dev (Worker `presentpulsetest`, loader L2)
@@ -12,18 +12,18 @@ Updated 2026-12-09 (first chat, t7).
 - LIVE site: not made yet. Needs Jeff's yes.
 
 ## Newest files
-- App build: pp-dec09-t7 (label: Tap the present to add, buttons lined up) in test/app.json. Needs loader L2 (deployed).
+- App build: pp-dec09-t8 (label: No sideways wobble, everything fits) in test/app.json. Needs loader L2 (deployed).
 - App source: claude/app-source/src (build with build.mjs). Cartoon looks are in src/look.js.
 - Site Worker source: claude/workers/loader.txt = L2, deployed to presentpulsetest 2026-12-09 19:06 UTC with Jeff's yes (SHA-256 512316e1...90dc, read back and matched).
 - Updater source: claude/workers/updater.txt (deployed, SHA-256 5dc7d3a1...ef4d)
-- Tests: tests/server.test.mjs (67 checks), tests/browser.test.mjs (94 checks per size, 390 and 1280 px), tests/qr.test.cjs (needs jsqr; not run for t6, QR code unchanged)
+- Tests: tests/server.test.mjs (67 checks), tests/browser.test.mjs (94 checks per size, 390 and 1280 px), tests/layout.test.mjs (every screen and popup at 375/390 px, 42 checks), tests/qr.test.cjs (needs jsqr; not run for t6, QR code unchanged)
 
 ## Waiting on Jeff
-- Open the home-screen app, check Settings shows pp-dec09-t7, and say if the top is clear now and the cartoon looks (People > pencil > Make a cartoon look) feel like DingSquad.
+- Open the home-screen app, check Settings shows pp-dec09-t8, and say if the top is clear now and the cartoon looks (People > pencil > Make a cartoon look) feel like DingSquad.
 - Confirm the Report a problem address presentpulse@shotpulse.app reaches his inbox.
 - Try it on two real phones (Jeff and Leslie).
 
-- Resend the screenshot of the number buttons that did not line up (didn't come through); t7 fixed the return-by 14/30/90 buttons and date boxes, which may be the ones he meant.
+- Check the page no longer slides sideways (t8).
 
 ## Parked (ask before building)
 - Nothing yet. Feature ideas are listed in README under Ideas.

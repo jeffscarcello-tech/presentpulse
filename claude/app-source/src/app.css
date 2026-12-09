@@ -3,7 +3,8 @@
 :root[data-theme=dark]{--bg:#0e1712;--card:#17241c;--ink:#f3efe6;--muted:#a9b3a6;--line:#25372b;--chip:#21342a;--shadow:0 2px 10px rgba(0,0,0,.35)}
 [hidden]{display:none!important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{background:var(--bg)}
+html{background:var(--bg);overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{max-width:100%;overflow-x:clip}
 body{margin:0;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;color:var(--ink);background:var(--bg) radial-gradient(circle at 12px 12px,rgba(179,32,42,.05) 2px,transparent 3px) 0 0/34px 34px;min-height:100vh;padding-bottom:calc(84px + var(--safe-b))}
 body.noscroll{overflow:hidden}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
@@ -155,7 +156,7 @@ nav button.on{color:var(--red);background:var(--chip)}
 .tagx.lnk{color:inherit;text-decoration:none;background:#e6eefb}
 :root[data-theme=dark] .tagx.lnk{background:#1e2c40}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tagx.lnk{background:#1e2c40}}
-.linkrow{display:flex;gap:8px;margin-top:8px}.linkrow .inp{flex:1;min-height:44px;padding:8px 12px;font-size:.95rem}.linkrow .btn{flex:none}
+.linkrow{display:flex;gap:8px;margin-top:8px}.linkrow .inp{flex:1;min-width:0;min-height:44px;padding:8px 12px;font-size:1rem}.linkrow .btn{flex:none}
 #eLinkMsg{margin:4px 2px 0;min-height:1em}
 .retbox{margin-top:12px;background:var(--card);border-radius:16px;padding:2px 12px 12px;border:2px solid var(--line)}
 .row.nowrap{flex-wrap:nowrap;margin-top:0}.row.nowrap .btn{padding:6px 4px;min-width:0}
@@ -209,3 +210,14 @@ input[type=date].inp::-webkit-date-and-time-value{text-align:left;margin:0}
 .retdays .btn{min-height:46px;padding:6px 4px;width:100%}
 .linkrow .inp,.linkrow .btn{min-height:48px}
 .two{align-items:start}
+/* no sideways wobble (t8): iPhone zooms in when a box with text under 16 px is tapped, and then the page slides left and right */
+input,select,textarea{font-size:max(16px,1em)}
+.chips.wrap{row-gap:8px}
+.chips.wrap .chip{max-width:100%}
+.chip{min-width:0}
+.row.even>*{flex:1 1 0;min-width:0;white-space:nowrap}
+.row.even>span{display:flex;align-items:center;justify-content:center}
+/* long names: two lines at most on the lists, full name inside the gift */
+.list .gname{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.list .gsub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gift>.btn,.gift .gside .btn{white-space:nowrap}
