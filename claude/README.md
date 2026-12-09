@@ -1,0 +1,38 @@
+# PresentPulse: how it works
+
+Christmas gift tracker that Jeff and Leslie share between their phones.
+
+## The app
+- One file built from claude/app-source/src: index.html, app.css, app.js, qr.js, sw.js, manifest.json, icon.svg, assets/*.png.
+- Build: `node claude/app-source/build.mjs` writes dist/app.json and dist/build.txt. Copy both to test/ and push to main. Icons come from src/assets (redraw with make-icons.mjs if the logo changes), or from the previous bundle (BASE).
+- Every version: new build name in version.json (no apostrophes in the label). The build name is the service-worker cache name (`presentpulse-<build>`) and is shown in Settings.
+- `window.__presentpulse` exposes internals for tests.
+
+## Data and sync
+- A family list (household) is made by the first phone. Others join with a one-time 6-letter code, QR or link `/j/CODE?p=<personId>`. No accounts or passwords; each device has its own key (stored hashed on the server).
+- Records: gifts and people, one record each, newest change wins (by `updated`), server keeps a sequence number so phones only fetch what changed. Phones check every 10 seconds while open, right after every change, when the app comes back on screen and when signal returns. Changes made offline wait on the phone ("N waiting" pill).
+- Photos are shrunk on the phone (about 100 to 200 KB), kept in IndexedDB and copied to the server.
+- Secret gifts: if a gift is for someone who uses the app, the giver picks Show a fake (decoy name such as "A lump of coal"), Hide it, or Not secret. The server never sends the real gift, price, store, note or photos to that person; they get only the fake name (or nothing). Only the giver can change it. Fake gifts do not count in totals.
+- Costs of a gift for several people are split evenly between them for the per-person totals.
+- Years: each gift has a Christmas year. Unbought gifts from earlier years can be brought forward (banner). "Save for later" moves a gift to the Later tab.
+- Reminders: title + date on a gift, listed under Later > Coming up, with Add to my calendar (/api/ics file) and Google Calendar.
+
+## Server (claude/workers/loader.txt)
+- Serves the app from D1 (appmeta `cur`, chunks in apppart), `/api/health` {build, loader, updater}, `/admin` backup upload (secret ADMIN_PASSWORD, 5 wrong tries lock that network for an hour).
+- API: /api/family/create, /peek, /join, /invite, /rename, /leave, /api/sync, /api/photo, /api/photo/<id>, /api/ics.
+- Limits are named constants at the top of the file.
+
+## Updates
+- Push test/app.json + test/build.txt to main. presentpulse-updater installs within 5 minutes (or about 20 seconds with the webhook). Phones show "A new version is ready" with Update now; Settings has Check for updates.
+- Webhook (optional, Jeff in browser): repo Settings > Webhooks > Add webhook. Payload URL https://presentpulse-updater.jeffscarcello.workers.dev/hook, content type application/json, secret = HOOK_SECRET (in project memory), just the push event.
+
+## Tests
+- `node tests/server.test.mjs`: real Worker code on an SQLite stand-in.
+- `node tests/browser.test.mjs`: Jeff and Leslie phones (separate storage), 390 and 1280 px, including offline and secrets.
+- `JSQR=<path to jsqr> node tests/qr.test.cjs`: QR codes decode.
+
+## Ideas (not built)
+Budget per person, gift receipt / return-by alerts, wish lists each person can share, a link from a store page (paste URL fills name and photo), "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
+
+## Recent changes
+- 2026-12-09 pp-dec09-t1: first version. Family list with invite code/QR, gifts with people, cost split, photos, receipt, store, note, reminder + calendar, status, Christmas/Santa/Stocking, save for later, bring forward from past years, secret gifts with funny fakes, totals per person, backup/restore, update check, report a problem, dark mode, snow.
