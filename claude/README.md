@@ -39,6 +39,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-09 pp-dec09-t4: top bar is position fixed (sticky headers are blurry on iPhone; same fix as Scarce), fitTop() pads the page; softer snowflakes.
 - 2026-12-09 pp-dec09-t3: person avatars (photo cropped square, Christmas emoji faces, or a colour with the first letter), shown on People, chips and gift cards. No server change.
 - 2026-12-09 pp-dec09-t2 + loader L2: shared wish lists that move onto the gift list (claim hidden from the wisher), paste a store link to fill in a gift or wish, return-by dates with alert banner, Keeping it / Returned it.
 - 2026-12-09 pp-dec09-t1: first version. Family list with invite code/QR, gifts with people, cost split, photos, receipt, store, note, reminder + calendar, status, Christmas/Santa/Stocking, save for later, bring forward from past years, secret gifts with funny fakes, totals per person, backup/restore, update check, report a problem, dark mode, snow.

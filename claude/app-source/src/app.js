@@ -214,7 +214,7 @@ function carryList(y) { return gifts().filter(g => !g.later && !g.fake && g.stat
 function render() {
   document.documentElement.dataset.theme = S.prefs.theme;
   document.body.classList.toggle('snow', !!S.prefs.snow);
-  if (!S.key) { $('#app').innerHTML = welcomeView(); $('#nav').hidden = true; $('#fab').hidden = true; $('#top').hidden = true; return; }
+  if (!S.key) { $('#app').innerHTML = welcomeView(); $('#nav').hidden = true; $('#fab').hidden = true; $('#top').hidden = true; fitTop(); return; }
   $('#top').hidden = false; $('#nav').hidden = false;
   $('#famname').textContent = S.hh ? S.hh.name : 'PresentPulse';
   $('#yearbtn').textContent = S.ui.year + ' ▾';
@@ -225,8 +225,14 @@ function render() {
   const v = { gifts: giftsView, wishes: wishesView, people: peopleView, later: laterView, settings: settingsView }[S.ui.tab] || giftsView;
   $('#app').innerHTML = v();
   hydratePhotos($('#app'));
+  fitTop();
 }
 
+function fitTop() {   // the header is fixed (sticky headers come out blurry on iPhone); leave room for it
+  const h = $('#top'); document.body.style.paddingTop = h && !h.hidden ? h.offsetHeight + 'px' : '0px';
+}
+addEventListener('resize', fitTop);
+addEventListener('orientationchange', () => setTimeout(fitTop, 300));
 function welcomeView() {
   const code = (location.pathname.match(/^\/j\/([A-Za-z0-9]+)/) || [])[1] || '';
   return `<div class="welcome">

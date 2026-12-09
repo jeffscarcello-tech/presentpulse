@@ -11,7 +11,8 @@ h1,h2{font-family:Georgia,"Iowan Old Style",serif;margin:0}
 .muted{color:var(--muted)}.small{font-size:.86rem}.center{text-align:center}.pad{padding:0 4px}
 main{max-width:720px;margin:0 auto;padding:12px 14px}
 /* header */
-header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,var(--red),var(--red2));color:#fff;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;overflow:hidden;box-shadow:0 2px 12px rgba(100,10,10,.25)}
+/* fixed, not sticky: pinned headers using sticky come out blurry on iPhone. fitTop() leaves room for it. */
+header{position:fixed;top:0;left:0;right:0;z-index:20;background:linear-gradient(180deg,var(--red),var(--red2));color:#fff;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;overflow:hidden;box-shadow:0 2px 12px rgba(100,10,10,.25)}
 header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:repeating-linear-gradient(90deg,#fff 0 10px,var(--red) 10px 20px);opacity:.85}
 .tl,.tl2{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;max-width:720px;margin:0 auto;gap:10px}
 .tl2{margin-top:6px;padding-bottom:4px}
@@ -25,11 +26,11 @@ header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;ba
 .pill.signedout{background:#fff;color:var(--red)}
 .flakes{position:absolute;inset:0;pointer-events:none;display:none}
 body.snow .flakes{display:block}
-.flakes i{position:absolute;top:-20px;font-style:normal;opacity:.7;animation:fall 9s linear infinite;font-size:14px}
+.flakes i{position:absolute;top:-20px;font-style:normal;opacity:.35;animation:fall 9s linear infinite;font-size:14px}
 .flakes i:nth-child(1){left:5%;animation-delay:0s}.flakes i:nth-child(2){left:18%;animation-delay:3s;font-size:10px}.flakes i:nth-child(3){left:32%;animation-delay:6s}.flakes i:nth-child(4){left:47%;animation-delay:1.5s;font-size:11px}.flakes i:nth-child(5){left:61%;animation-delay:4.5s}.flakes i:nth-child(6){left:74%;animation-delay:7s;font-size:10px}.flakes i:nth-child(7){left:86%;animation-delay:2s}.flakes i:nth-child(8){left:95%;animation-delay:5.5s;font-size:12px}
 @keyframes fall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(130px) rotate(200deg)}}
 @media (prefers-reduced-motion:reduce){.flakes i{animation:none;top:10px}}
-.updbar{position:sticky;top:96px;z-index:19;max-width:720px;margin:8px auto 0;background:var(--gold);color:#3a2600;padding:10px 14px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+.updbar{position:relative;z-index:19;max-width:692px;margin:8px auto 0;background:var(--gold);color:#3a2600;padding:10px 14px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
 /* summary */
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 12px}
 .sum div{background:var(--card);border-radius:16px;padding:10px 8px;text-align:center;box-shadow:var(--shadow);border-top:4px solid var(--green)}
