@@ -42,6 +42,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-10 pp-dec10-t14: a new gift starts as Bought (Jeff: most common). Ideas for later and wishes moved to gifts still start as On the list.
 - 2026-12-10 pp-dec10-t13: Gifts list shows newest first, with a Sort box (newest, oldest, price high/low, name, person, status; saved in ui.sort, per phone). Status order everywhere is Bought, On the list, Wrapped (tapping the status on a card still cycles To buy > Bought > Wrapped). Store link hint shortened so it fits, with a line under it.
 - 2026-12-10 pp-dec10-t12: People tab has ↕ Reorder (▲▼ arrows, Done). Order is saved as `order` on each person record, so it syncs and the Gifts/Wishes chips follow it. People with no order fall back to: you, app users, then A-Z.
 - 2026-12-10 pp-dec10-t11: gift, wish, person and look forms keep their scroll place when a button inside them is tapped (openSheet key: same form redrawn = keep scrollTop). A newly opened form still starts at the top.

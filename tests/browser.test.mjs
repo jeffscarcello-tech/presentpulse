@@ -94,6 +94,7 @@ async function run(width) {
   ok(await J.isVisible('#eFor .chip.on >> text=Emma'), 'new person selected in editor');
   await J.fill('#eCost', '80');
   await J.click('[data-act=etype][data-id=santa]');
+  await J.click('[data-act=estatus][data-id=list]');   // new gifts start as Bought; this one is still to buy
   await J.click('[data-act=esave]');
   // a shared gift for Emma + Leslie, not secret
   await J.click('#fab'); await J.fill('#eName', 'Board game');
@@ -102,6 +103,7 @@ async function run(width) {
   await J.fill('#eCost', '40');
   ok((await J.textContent('#eSplit')).includes('$20 each'), 'split shown in editor');
   await J.click('[data-act=esecret][data-id=none]');
+  await J.click('[data-act=estatus][data-id=list]');
   await J.click('[data-act=esave]');
   await J.waitForTimeout(200);
   let names = await giftNames(J);
@@ -381,6 +383,7 @@ async function run(width) {
   ok((await J.$$eval('.seg [data-act=fstatus]', els => els.map(e => e.textContent.trim()))).join(',') === 'All,Bought,To buy,Wrapped', 'filter order: Bought, To buy, Wrapped');
   await J.click('#fab'); await J.waitForSelector('#eName');
   ok((await J.$$eval('[data-act=estatus]', els => els.map(e => e.textContent.trim()))).join(',') === 'Bought,On the list,Wrapped', 'status order in the form: Bought, On the list, Wrapped');
+  ok((await J.textContent('[data-act=estatus].on')).trim() === 'Bought', 'a new gift starts as Bought');
   ok(await J.evaluate(() => { const i = document.querySelector('#eLink'); const c = document.createElement('canvas').getContext('2d'); const cs = getComputedStyle(i); c.font = cs.fontSize + ' ' + cs.fontFamily; return c.measureText(i.placeholder).width <= i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }), 'store link hint fits in its box');
   await J.click('[data-act=close]');
 

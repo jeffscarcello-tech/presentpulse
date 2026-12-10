@@ -500,7 +500,7 @@ async function moveWish(id) {
   const photos = [];
   for (const pid of w.photos || []) { const data = await photoData(pid); if (data) { const nid = 'f' + uid(); await IDB.put(nid, data); photoMem[nid] = data; photos.push(nid); } }
   W = null;
-  editGift(null, { name: w.name, for: [w.for], cost: w.cost === '' || w.cost == null ? '' : w.cost, store: w.store || '', link: w.link || '', note: w.note || '', photos, year: Number(S.ui.year), later: false });
+  editGift(null, { name: w.name, for: [w.for], cost: w.cost === '' || w.cost == null ? '' : w.cost, store: w.store || '', link: w.link || '', note: w.note || '', photos, year: Number(S.ui.year), later: false, status: 'list' });
   E.fromWish = id;
   E.more = !!(w.store || w.note);
   drawEditor();
@@ -512,7 +512,7 @@ function secretTarget(forIds) {
 function editGift(id, preset) {
   const g = id ? S.gifts[id] : null;
   if (g && g.fake) return showDecoy(g);
-  const d = g ? JSON.parse(JSON.stringify(g)) : Object.assign({ id: 'g' + uid(), name: '', for: S.ui.person ? [S.ui.person] : (S.prefs.lastFor || []).filter(x => S.people[x] && !S.people[x].deleted), cost: '', type: 'xmas', status: 'list', photos: [], receipt: [], store: '', note: '', remDate: '', remTitle: '', year: Number(S.ui.year), later: false, secretMode: 'decoy', decoy: DECOYS[Math.floor(Math.random() * DECOYS.length)] }, preset || {});
+  const d = g ? JSON.parse(JSON.stringify(g)) : Object.assign({ id: 'g' + uid(), name: '', for: S.ui.person ? [S.ui.person] : (S.prefs.lastFor || []).filter(x => S.people[x] && !S.people[x].deleted), cost: '', type: 'xmas', status: 'bought', photos: [], receipt: [], store: '', note: '', remDate: '', remTitle: '', year: Number(S.ui.year), later: false, secretMode: 'decoy', decoy: DECOYS[Math.floor(Math.random() * DECOYS.length)] }, preset || {});
   d.photos = d.photos || []; d.receipt = d.receipt || [];
   if (!d.secretMode) d.secretMode = d.secretFor ? 'decoy' : 'decoy';
   if (g && !g.secretFor) d.secretMode = secretTarget(d.for || []) ? 'none' : 'decoy';
@@ -945,7 +945,7 @@ document.addEventListener('click', async ev => {
       ps.forEach((p, k) => { if (p.order !== k) change('person', Object.assign({}, p, { order: k })); });
       render(); return;
     }
-    case 'addlater': return editGift(null, { later: true });
+    case 'addlater': return editGift(null, { later: true, status: 'list' });
     case 'wfilter': S.ui.wperson = id; save(); render(); return;
     case 'wopen': if (ev.target.closest('[data-act=wmove],[data-act=link]')) return; return editWish(id);
     case 'wfor': readWish(); W.d.for = id; return drawWish();
@@ -1029,7 +1029,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && $('#sheet').classList.contains('on')) closeSheet();
 });
 $('#sheet').addEventListener('click', ev => { if (ev.target.id === 'sheet') closeSheet(); });
-$('#fab').onclick = () => S.ui.tab === 'wishes' ? editWish(null) : S.ui.tab === 'later' ? editGift(null, { later: true }) : editGift(null);
+$('#fab').onclick = () => S.ui.tab === 'wishes' ? editWish(null) : S.ui.tab === 'later' ? editGift(null, { later: true, status: 'list' }) : editGift(null);
 $('#yearbtn').dataset.act = 'year';
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { soon(100); setTimeout(quietUpdateCheck, 400); } else { clearTimeout(syncTimer); save(); } });
 addEventListener('online', () => { failN = 0; soon(100); quietUpdateCheck(); });
