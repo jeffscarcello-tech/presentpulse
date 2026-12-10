@@ -1,6 +1,6 @@
 # PresentPulse status
 
-Updated 2026-12-10 (first chat, t17).
+Updated 2026-12-10 (first chat, t18).
 
 ## Installed
 - TEST site: https://presentpulsetest.jeffscarcello.workers.dev (Worker `presentpulsetest`, loader L3)
@@ -12,7 +12,7 @@ Updated 2026-12-10 (first chat, t17).
 - LIVE site: not made yet. Needs Jeff's yes.
 
 ## Newest files
-- App build: pp-dec10-t17 (label: Names under Kind of gift). Needs loader L3 (deployed). in test/app.json.
+- App build: pp-dec10-t18 (label: Capital letter for each word in names). Needs loader L3 (deployed). in test/app.json.
 - App source: claude/app-source/src (build with build.mjs). Cartoon looks are in src/look.js.
 - Site Worker source: claude/workers/loader.txt = L3, deployed to presentpulsetest 2026-12-10 15:20 UTC with Jeff's yes (SHA-256 a8019ae2...dc55, read back and matched; ADMIN_PASSWORD and DB bindings kept). The kid columns are added by the first API call after deploy.
 - Updater source: claude/workers/updater.txt (deployed, SHA-256 5dc7d3a1...ef4d)
@@ -20,7 +20,7 @@ Updated 2026-12-10 (first chat, t17).
 
 ## Waiting on Jeff
 - Try a kid invite (Settings > Invite someone > This is a kid) on a real phone.
-- Open the home-screen app, check Settings shows pp-dec10-t17, and say if the top is clear now and the cartoon looks (People > pencil > Make a cartoon look) feel like DingSquad.
+- Open the home-screen app, check Settings shows pp-dec10-t18, and say if the top is clear now and the cartoon looks (People > pencil > Make a cartoon look) feel like DingSquad.
 - Confirm the Report a problem address presentpulse@shotpulse.app reaches his inbox.
 - Try it on two real phones (Jeff and Leslie).
 

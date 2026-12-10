@@ -247,7 +247,7 @@ function welcomeView() {
     <div class="card">
       <h2>New here?</h2>
       <label class="lbl" for="wName">Your first name</label>
-      <input id="wName" class="inp" maxlength="30" autocomplete="given-name" placeholder="e.g. Jeff">
+      <input id="wName" autocapitalize="words" class="inp" maxlength="30" autocomplete="given-name" placeholder="e.g. Jeff">
       <button class="btn primary big" data-act="create">🎄 Start our gift list</button>
     </div>
     <div class="card">
@@ -465,7 +465,7 @@ function drawWish() {
   const d = W.d, me = myPerson();
   openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${W.isNew ? 'Add a wish' : 'Wish'}</h2><span></span></div>
   <div class="form">
-    <input id="wiName" class="inp bigtxt" maxlength="120" placeholder="What would they love?" value="${esc(d.name)}" autofocus enterkeyhint="done">
+    <input id="wiName" autocapitalize="words" class="inp bigtxt" maxlength="120" placeholder="What would they love?" value="${esc(d.name)}" autofocus enterkeyhint="done">
     ${linkRow(d)}
     <div class="lbl">Whose wish?</div>
     <div class="chips wrap">${people().map(p => `<button class="chip ${d.for === p.id ? 'on' : ''}" data-act="wfor" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}${p.id === me ? ' (me)' : ''}</button>`).join('')}</div>
@@ -528,7 +528,7 @@ function drawEditor() {
   openSheet(`
   <div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${E.isNew ? (d.later ? 'Idea for later 💡' : 'Add a gift') : 'Edit gift'}</h2><span></span></div>
   <div class="form">
-    <input id="eName" class="inp bigtxt" maxlength="120" placeholder="What's the gift?" value="${esc(d.name)}" autofocus enterkeyhint="done">
+    <input id="eName" autocapitalize="words" class="inp bigtxt" maxlength="120" placeholder="What's the gift?" value="${esc(d.name)}" autofocus enterkeyhint="done">
     ${linkRow(d)}
     <div class="two">
       <div><label class="lbl" for="eCost">Cost</label><div class="money"><span>$</span><input id="eCost" class="inp" inputmode="decimal" placeholder="0.00" value="${d.cost === '' || d.cost == null ? '' : esc(d.cost)}"></div>
@@ -545,7 +545,7 @@ function drawEditor() {
     ${st ? secretBox(st) : ''}
     <button class="more" data-act="emore">${E.more ? '▾ Fewer details' : '▸ More: store, receipt, note, reminder, year'}</button>
     <div id="eMore" ${E.more ? '' : 'hidden'}>
-      <label class="lbl" for="eStore">Where from</label><input id="eStore" class="inp" maxlength="80" placeholder="Store or website" value="${esc(d.store)}">
+      <label class="lbl" for="eStore">Where from</label><input id="eStore" autocapitalize="words" class="inp" maxlength="80" placeholder="Store or website" value="${esc(d.store)}">
       <div class="lbl">Receipt</div>
       <div class="photos" id="eReceipt">${photoThumbs(d.receipt, 'receipt')}<label class="addph">🧾<span>Add</span><input type="file" accept="image/*" multiple hidden data-ph="receipt"></label></div>
       <label class="lbl" for="eNote">Note</label><textarea id="eNote" class="inp" rows="3" maxlength="1000" placeholder="Size, colour, link, gift receipt…">${esc(d.note)}</textarea>
@@ -653,7 +653,7 @@ function drawPerson() {
   const d = P.d;
   openSheet(`<div class="sh-head"><button class="icon" data-act="${P.fromEditor ? 'pback' : 'close'}" aria-label="Close">✕</button><h2>${P.isNew ? 'Add a person' : 'Edit person'}</h2><span></span></div>
   <div class="form">
-    <label class="lbl" for="pName">Name</label><input id="pName" class="inp bigtxt" maxlength="30" placeholder="e.g. Emma" value="${esc(d.name)}" autofocus>
+    <label class="lbl" for="pName">Name</label><input id="pName" autocapitalize="words" class="inp bigtxt" maxlength="30" placeholder="e.g. Emma" value="${esc(d.name)}" autofocus>
     <div class="avpick">${avatar(d, 96)}<div class="avbtns">
       <button class="btn primary small" data-act="lkopen">🎨 ${d.look ? 'Change cartoon look' : 'Make a cartoon look'}</button>
       <label class="btn ghost small">📷 Use a photo<input type="file" accept="image/*" hidden data-ph="avatar"></label>
@@ -724,7 +724,7 @@ async function invite(forDevice) {
     openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Invite someone</h2><span></span></div>
       <div class="form"><p>Who are you inviting? They get their own login on their phone and see the shared list.</p>
       ${cands.length ? `<div class="chips wrap">${cands.map(p => `<button class="chip" data-act="invitePerson" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}</div><div class="lbl">Or someone new</div>` : ''}
-      <input id="iName" class="inp bigtxt" maxlength="30" placeholder="e.g. Leslie">
+      <input id="iName" autocapitalize="words" class="inp bigtxt" maxlength="30" placeholder="e.g. Leslie">
       <div class="rowx kidrow"><span>🧒 This is a kid<br><span class="muted small">Their app never shows Santa or stocking gifts. They can still keep their own gifts secret.</span></span><button class="toggle ${INVKID ? 'on' : ''}" data-act="ikid" aria-pressed="${INVKID}" aria-label="This is a kid"><i></i></button></div></div>
       <div class="sh-foot"><button class="btn primary big" data-act="inviteGo">Make an invite</button></div>`);
     return;
@@ -779,7 +779,7 @@ async function peek() {
     $('#joinBox').innerHTML = `<p><b>${esc(r.family)}</b>. Who are you?</p>
       <div class="chips wrap">${r.people.map(p => `<button class="chip ${p.id === pre ? 'on' : ''}" data-act="joinAs" data-person="${p.id}" data-name="${esc(p.name)}">${esc(p.name)}</button>`).join('')}
       ${r.members.map(m => `<button class="chip" data-act="joinAs" data-member="${m.id}">${esc(m.name)} <span class="muted small">(another device)</span></button>`).join('')}</div>
-      <input id="jName" class="inp" maxlength="30" placeholder="Or type your first name">
+      <input id="jName" autocapitalize="words" class="inp" maxlength="30" placeholder="Or type your first name">
       <button class="btn primary big" data-act="join">Join</button>`;
     if (pre) { const p = r.people.find(x => x.id === pre); if (p) { $('#jName').value = p.name; JOIN.person = pre; } }
   } catch (e) { toast('Joining needs a connection'); }

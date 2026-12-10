@@ -455,6 +455,7 @@ async function run(width) {
   await J.click('[data-tab=gifts]'); await J.click('#fab'); await J.waitForSelector('#eFor');
   ok(await J.evaluate(() => { const k = [...document.querySelectorAll('#sheetBody .lbl')].find(e => e.textContent.trim() === 'Kind of gift'), f = document.querySelector('#eFor'), c = document.querySelector('#eCost');
     return k && (k.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) && (c.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'names are under Kind of gift (after cost and status)');
+  ok(await J.getAttribute('#eName', 'autocapitalize') === 'words', 'gift name box capitalises each word');
   await J.click('[data-act=close]');
 
   // settings: version, update check
