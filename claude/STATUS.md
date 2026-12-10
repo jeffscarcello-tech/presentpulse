@@ -12,7 +12,7 @@ Updated 2026-12-10 (first chat, t15).
 - LIVE site: not made yet. Needs Jeff's yes.
 
 ## Newest files
-- App build: pp-dec10-t15 (label: Kid logins). Needs loader L3 (deployed). in test/app.json. Needs loader L2 (deployed).
+- App build: pp-dec10-t15 (label: Kid logins). Needs loader L3 (deployed). in test/app.json.
 - App source: claude/app-source/src (build with build.mjs). Cartoon looks are in src/look.js.
 - Site Worker source: claude/workers/loader.txt = L3, deployed to presentpulsetest 2026-12-10 15:20 UTC with Jeff's yes (SHA-256 a8019ae2...dc55, read back and matched; ADMIN_PASSWORD and DB bindings kept). The kid columns are added by the first API call after deploy.
 - Updater source: claude/workers/updater.txt (deployed, SHA-256 5dc7d3a1...ef4d)
