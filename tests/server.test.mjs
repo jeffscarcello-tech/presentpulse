@@ -158,6 +158,60 @@ for (const bad of ['http://localhost/x', 'http://192.168.1.1/', 'ftp://x.com/a',
 }
 ok((await call('/api/unfurl', { url: 'https://www.toyshop.ca/' })).status === 401, 'unfurl needs sign in');
 
+// ===== L3: kid logins =====
+{
+  const ki = await call('/api/family/invite', { kid: true }, J);
+  ok(ki.j.ok && ki.j.kid === true, 'grown-up makes a kid invite');
+  const kp = await call('/api/family/peek?code=' + ki.j.code, null, '', '10.9.0.1');
+  ok(kp.j.ok && kp.j.kid === true && kp.j.members.length === 0, 'kid code lists no grown-up logins to pick');
+  ok((await call('/api/family/join', { code: ki.j.code, member: jeffId }, '', '10.9.0.1')).status === 404, 'kid code cannot sign in as a grown-up');
+  const kj = await call('/api/family/join', { code: ki.j.code, name: 'Emily' }, '', '10.9.0.1');
+  ok(kj.j.ok && kj.j.members.find(m => m.id === kj.j.me).kid === true, 'kid joined, marked kid');
+  const K = kj.j.key, kidId = kj.j.me, kidPerson = kj.j.members.find(m => m.id === kidId).person;
+  const y = 2026, now = Date.now();
+  await call('/api/sync', { since: 0, changes: [
+    { id: 'gSanta', kind: 'gift', data: { name: 'Bike from Santa', for: [kidPerson], type: 'santa', cost: 300, year: y, updated: now } },
+    { id: 'gSock', kind: 'gift', data: { name: 'Candy cane', for: [kidPerson], type: 'stocking', cost: 3, year: y, updated: now } },
+    { id: 'gSantaJ', kind: 'gift', data: { name: 'Santa gift for Leslie', for: ['pLes'], type: 'santa', cost: 50, year: y, updated: now } },
+    { id: 'gPlain', kind: 'gift', data: { name: 'Board game for everyone', for: [kidPerson, 'pLes'], type: 'xmas', cost: 40, year: y, updated: now } }
+  ] }, J);
+  let kr = await call('/api/sync', { since: 0 }, K);
+  const raw = JSON.stringify(kr.j.rows);
+  ok(!/Bike from Santa|Candy cane|Santa gift for Leslie|"santa"|"stocking"/.test(raw), 'kid gets no Santa or stocking gifts at all (not even names or types)');
+  ok(kr.j.rows.some(x => x.id === 'gPlain' && x.data.name === 'Board game for everyone'), 'kid gets normal gifts');
+  ok(kr.j.rows.filter(x => ['gSanta', 'gSock', 'gSantaJ'].includes(x.id)).every(x => x.data.gone), 'Santa gifts arrive only as gone');
+  // a gift that becomes a Santa gift later disappears from the kid
+  await call('/api/sync', { since: 0, changes: [{ id: 'gPlain', kind: 'gift', data: { name: 'Board game for everyone', for: [kidPerson, 'pLes'], type: 'santa', cost: 40, year: y, updated: now + 10 } }] }, J);
+  kr = await call('/api/sync', { since: kr.j.seq }, K);
+  ok(kr.j.rows.some(x => x.id === 'gPlain' && x.data.gone), 'gift turned into a Santa gift is removed from the kid');
+  // kid cannot change or overwrite Santa gifts, cannot make one
+  r = await call('/api/sync', { since: 0, changes: [{ id: 'gSanta', kind: 'gift', data: { name: 'hack', type: 'xmas', updated: now + 999999 } }, { id: 'gKid1', kind: 'gift', data: { name: 'Mug for Mom', for: [jeffPerson], type: 'santa', secretFor: jeffPerson, secretMode: 'hide', updated: now + 20 } }] }, K);
+  ok(r.j.rejected.includes('gSanta'), 'kid cannot overwrite a Santa gift');
+  const jr = await call('/api/sync', { since: 0 }, J);
+  ok(jr.j.rows.find(x => x.id === 'gSanta').data.name === 'Bike from Santa', 'Santa gift unchanged');
+  ok(jr.j.rows.find(x => x.id === 'gKid1').data.gone && !JSON.stringify(jr.j.rows).includes('Mug for Mom'), 'kid gift kept secret from Jeff (hidden)');
+  // kid secret works for others
+  const lr = await call('/api/sync', { since: 0 }, L);
+  ok(lr.j.rows.find(x => x.id === 'gKid1') && lr.j.rows.find(x => x.id === 'gKid1').data.type === 'xmas', 'kid gift saved as a normal gift (type forced to xmas)');
+  // kid cannot mark themselves a grown-up
+  await call('/api/sync', { since: 0, changes: [{ id: kidPerson, kind: 'person', data: { name: 'Emily', kid: false, updated: now + 30 } }] }, K);
+  const pr = (await call('/api/sync', { since: 0 }, J)).j.rows.find(x => x.id === kidPerson);
+  ok(pr && pr.data.kid === true, 'kid flag cannot be removed from the phone');
+  await call('/api/sync', { since: 0, changes: [{ id: 'pNotKid', kind: 'person', data: { name: 'Fake', kid: true, updated: now } }] }, J);
+  ok(!(await call('/api/sync', { since: 0 }, J)).j.rows.find(x => x.id === 'pNotKid').data.kid, 'kid flag cannot be set from a phone');
+  // kid invite codes: only for the kid's own other device
+  const kdev = await call('/api/family/invite', {}, K);
+  ok(kdev.j.ok && kdev.j.kid === true, 'kid can make a code for their own other device');
+  const kpk = await call('/api/family/peek?code=' + kdev.j.code, null, '', '10.9.0.2');
+  ok(kpk.j.members.length === 1 && kpk.j.members[0].id === kidId && kpk.j.people.length === 0, 'kid device code only shows the kid');
+  ok((await call('/api/family/join', { code: kdev.j.code, name: 'Sneaky' }, '', '10.9.0.2')).status === 404, 'kid code cannot add a new person');
+  ok((await call('/api/family/join', { code: kdev.j.code, member: kidId }, '', '10.9.0.2')).j.ok, 'kid signs in on a second device');
+  // photo on a Santa gift is hidden from the kid
+  await call('/api/photo', { id: 'phSanta', gift: 'gSanta', data: 'data:image/png;base64,' + PNG.toString('base64') }, J);
+  ok((await call('/api/photo/phSanta', null, K)).status === 404 && (await call('/api/photo/phSanta', null, J)).status === 200, 'Santa gift photo hidden from kid');
+  ok((await call('/api/health')).j.loader === 'L3', 'loader L3');
+}
+
 // admin
 for (let i = 0; i < 5; i++) await fetch(s.base + '/admin/upload', { method: 'POST', headers: { 'X-Admin': 'nope', 'X-Test-Ip': '10.5.5.5' }, body: '{}' });
 p = await fetch(s.base + '/admin/upload', { method: 'POST', headers: { 'X-Admin': 'test-admin-pw', 'X-Test-Ip': '10.5.5.5' }, body: '{}' }); ok(p.status === 429, 'admin lockout after 5 wrong');

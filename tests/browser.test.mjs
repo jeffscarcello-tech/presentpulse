@@ -387,6 +387,50 @@ async function run(width) {
   ok(await J.evaluate(() => { const i = document.querySelector('#eLink'); const c = document.createElement('canvas').getContext('2d'); const cs = getComputedStyle(i); c.font = cs.fontSize + ' ' + cs.fontFamily; return c.measureText(i.placeholder).width <= i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }), 'store link hint fits in its box');
   await J.click('[data-act=close]');
 
+  // ===== t15: kid login =====
+  await J.click('[data-tab=settings]'); await J.click('[data-act=invite]');
+  await J.fill('#iName', 'Sophie'); await J.click('[data-act=ikid]');
+  await J.click('text=Make an invite'); await J.waitForSelector('.bigcode');
+  ok(await J.isVisible('.kidnote'), 'kid invite says it is a kid login');
+  const kidLink = await J.getAttribute('[data-act=copy]', 'data-id');
+  await J.click('[data-act=close]');
+  const kid = await mk(), K = kid.page;
+  await K.goto(kidLink); await K.waitForSelector('#jName');
+  await K.click('#joinBox >> text=Join'); await K.waitForSelector('#nav:not([hidden])');
+  // Jeff adds a Santa gift and a stocking gift for Sophie, and a normal one
+  await J.evaluate(() => { const A = window.__presentpulse, kp = Object.values(A.S.people).find(p => p.name === 'Sophie').id, y = Number(A.S.ui.year), t = Date.now();
+    A.change('gift', { id: 'gks', name: 'Scooter', for: [kp], type: 'santa', cost: 99, status: 'bought', year: y, photos: [], receipt: [], updated: t, created: t });
+    A.change('gift', { id: 'gkt', name: 'Chocolate orange', for: [kp], type: 'stocking', cost: 5, status: 'bought', year: y, photos: [], receipt: [], updated: t, created: t });
+    A.change('gift', { id: 'gkx', name: 'Family puzzle', for: [kp, A.S.people[Object.keys(A.S.people)[0]].id], type: 'xmas', cost: 30, status: 'list', year: y, photos: [], receipt: [], updated: t, created: t }); });
+  await syncNow(J); await syncNow(K); await K.waitForTimeout(300);
+  for (const t of ['gifts', 'wishes', 'people', 'later', 'settings']) {
+    await K.click(`[data-tab=${t}]`);
+    const txt = await K.innerText('body');
+    ok(!/santa|stocking|scooter|chocolate orange/i.test(txt), `kid ${t} page never mentions Santa or stocking`);
+  }
+  ok(!/Scooter|Chocolate orange|"santa"|"stocking"/.test(await K.evaluate(() => JSON.stringify(window.__presentpulse.S.gifts))), 'kid phone does not even store Santa gifts');
+  await K.click('[data-tab=gifts]');
+  ok(await K.isVisible('.gift:has-text("Family puzzle")'), 'kid sees normal gifts');
+  await K.click('#fab'); await K.waitForSelector('#eName');
+  ok(!(await K.isVisible('text=Kind of gift')) && !/santa|stocking/i.test(await K.innerText('#sheetBody')), 'kid gift form has no Santa or stocking choice');
+  await K.fill('#eName', 'Mug for Dad');
+  await K.click('#eFor >> text=Jeff');
+  ok(await K.isVisible('text=Keep it secret from Jeff'), 'kid can keep a gift secret');
+  await K.click('[data-act=esecret][data-id=hide]');
+  await K.click('[data-act=esave]');
+  await syncNow(K); await syncNow(J); await J.waitForTimeout(200);
+  ok(!(await J.evaluate(() => JSON.stringify(window.__presentpulse.S.gifts))).includes('Mug for Dad'), 'Jeff never sees the kid secret gift');
+  await K.click('[data-tab=settings]');
+  ok(!(await K.isVisible('[data-act=invite]')), 'kid cannot invite people');
+  await K.screenshot({ path: path.join(shots, `kid-settings-${width}.png`) });
+  ok(kid.errs.length === 0, 'no errors on kid page: ' + kid.errs.join(' | '));
+  // a grown-up's new gift for a kid starts hidden from them
+  await J.click('[data-tab=gifts]'); await J.click('#fab'); await J.waitForSelector('#eName');
+  await J.click('#eFor >> text=Sophie');
+  ok(await J.isVisible('[data-act=esecret][data-id=hide].on'), 'gift for a kid starts as Hide it');
+  await J.click('[data-act=close]');
+  await kid.ctx.close();
+
   // settings: version, update check
   await J.click('[data-tab=settings]');
   ok((await J.textContent('#ver')).trim() === JSON.parse(fs.readFileSync(path.join(here, '../claude/app-source/version.json'), 'utf8')).build, 'version shown matches build');

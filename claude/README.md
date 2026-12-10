@@ -9,6 +9,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - `window.__presentpulse` exposes internals for tests.
 
 ## Data and sync
+- Kid logins (L3): see Recent changes 2026-12-10. Hidden types are KID_HIDDEN_TYPES in loader.txt.
 - A family list (household) is made by the first phone. Others join with a one-time 6-letter code, QR or link `/j/CODE?p=<personId>`. No accounts or passwords; each device has its own key (stored hashed on the server).
 - Records: gifts and people, one record each, newest change wins (by `updated`), server keeps a sequence number so phones only fetch what changed. Phones check every 10 seconds while open, right after every change, when the app comes back on screen and when signal returns. Changes made offline wait on the phone ("N waiting" pill).
 - Photos are shrunk on the phone (about 100 to 200 KB), kept in IndexedDB and copied to the server.
@@ -42,6 +43,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-10 pp-dec10-t15 + loader L3: kid logins. Invite has "This is a kid". Server: members.kid and invites.kid/only columns (added by ALTER in ensure). A kid never receives Santa or stocking gifts (sent as gone, photos 404, can't overwrite them, their own gifts forced to type xmas). Kid codes can only sign in as a kid; a kid's own code only adds their other device. person.kid is set only by the server. App hides Kind of gift, Invite and Rename for kids; a grown-up's new gift for a kid starts as Hide it.
 - 2026-12-10 pp-dec10-t14: a new gift starts as Bought (Jeff: most common). Ideas for later and wishes moved to gifts still start as On the list.
 - 2026-12-10 pp-dec10-t13: Gifts list shows newest first, with a Sort box (newest, oldest, price high/low, name, person, status; saved in ui.sort, per phone). Status order everywhere is Bought, On the list, Wrapped (tapping the status on a card still cycles To buy > Bought > Wrapped). Store link hint shortened so it fits, with a line under it.
 - 2026-12-10 pp-dec10-t12: People tab has ↕ Reorder (▲▼ arrows, Done). Order is saved as `order` on each person record, so it syncs and the Gifts/Wishes chips follow it. People with no order fall back to: you, app users, then A-Z.

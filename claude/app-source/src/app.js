@@ -19,6 +19,7 @@ const blank = () => ({ key: '', me: '', hh: null, members: [], seq: 0, gifts: {}
 let S = blank();
 try { const t = JSON.parse(localStorage.getItem(LS) || 'null'); if (t) S = Object.assign(blank(), t, { ui: Object.assign(blank().ui, t.ui), prefs: Object.assign(blank().prefs, t.prefs) }); } catch (e) {}
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('Phone storage is full'); } };
+const isKid = () => { const m = S.members.find(x => x.id === S.me); return !!(m && m.kid); };   // kid login: never shown Santa or stocking (the server leaves those gifts out too)
 const myPerson = () => { const m = S.members.find(x => x.id === S.me); return m ? m.person : ''; };
 const memberName = id => { const m = S.members.find(x => x.id === id); return m ? m.name : 'Someone'; };
 const ordOf = p => (typeof p.order === 'number' && isFinite(p.order) ? p.order : 1e9);
@@ -314,7 +315,7 @@ function giftsView() {
   const carry = carryList(y), showCarry = carry.length && !S.ui.carryOff[y] && Number(y) >= thisYear();
   const others = S.members.filter(m => m.id !== S.me).length;
   return `
-  ${!others && !S.ui.inviteOff ? `<div class="banner gold"><b>🎄 Invite your partner</b><span>Share the list so you both see gifts update live.</span><div class="row"><button class="btn primary" data-act="invite">Invite</button><button class="btn ghost" data-act="inviteOff">Later</button></div></div>` : ''}
+  ${!others && !S.ui.inviteOff && !isKid() ? `<div class="banner gold"><b>🎄 Invite your partner</b><span>Share the list so you both see gifts update live.</span><div class="row"><button class="btn primary" data-act="invite">Invite</button><button class="btn ghost" data-act="inviteOff">Later</button></div></div>` : ''}
   ${returnsBanner()}
   ${showCarry ? `<div class="banner"><b>${carry.length} gift${carry.length > 1 ? 's' : ''} from past years never got bought</b><span>Bring them onto the ${y} list?</span><div class="row"><button class="btn green" data-act="carry">Pick gifts</button><button class="btn ghost" data-act="carryOff">No thanks</button></div></div>` : ''}
   <div class="sum">
@@ -361,7 +362,7 @@ function peopleView() {
       <button class="icon mv" data-act="pmove" data-id="${p.id}" data-dir="-1" aria-label="Move ${esc(p.name)} up" ${i === 0 ? 'disabled' : ''}>▲</button><button class="icon mv" data-act="pmove" data-id="${p.id}" data-dir="1" aria-label="Move ${esc(p.name)} down" ${i === ps.length - 1 ? 'disabled' : ''}>▼</button></div>`;
     const t = T.by[p.id] || { spent: 0, planned: 0, n: 0 }, pct = t.planned ? Math.round(100 * t.spent / t.planned) : 0;
     return `<div class="person" data-act="fpersonGo" data-id="${p.id}">${avatar(p, 44)}
-      <div class="gmain"><div class="gname">${esc(p.name)}${p.id === myPerson() ? ' <span class="muted small">(you)</span>' : ''}</div>
+      <div class="gmain"><div class="gname">${esc(p.name)}${p.id === myPerson() ? ' <span class="muted small">(you)</span>' : ''}${p.kid ? '<span class="kidtag">Kid</span>' : ''}</div>
       <div class="gsub">${t.n} gift${t.n === 1 ? '' : 's'} · ${money(t.spent)} spent of ${money(t.planned)}</div>
       <div class="bar"><i style="width:${pct}%"></i></div></div>
       <button class="icon" data-act="editperson" data-id="${p.id}" aria-label="Edit ${esc(p.name)}">✏️</button></div>`;
@@ -388,8 +389,8 @@ function laterView() {
 function settingsView() {
   return `<h2 class="h">👪 Family list</h2>
   <div class="card">
-    <div class="rowx"><div><b>${esc(S.hh ? S.hh.name : '')}</b><div class="muted small">On the app: ${S.members.map(m => esc(m.name) + (m.id === S.me ? ' (you)' : '')).join(', ')}</div></div><button class="btn small ghost" data-act="renamefam">Rename</button></div>
-    <button class="btn primary wide" data-act="invite">💌 Invite someone</button>
+    <div class="rowx"><div><b>${esc(S.hh ? S.hh.name : '')}</b><div class="muted small">On the app: ${S.members.map(m => esc(m.name) + (m.id === S.me ? ' (you)' : '')).join(', ')}</div></div>${isKid() ? '' : '<button class="btn small ghost" data-act="renamefam">Rename</button>'}</div>
+    ${isKid() ? '<p class="muted small">You have a kid login. Grown-ups can invite people.</p>' : `<button class="btn primary wide" data-act="invite">💌 Invite someone</button>`}
     <button class="btn ghost wide" data-act="device">📱 Use on another phone or computer</button>
   </div>
   <h2 class="h">✨ Look</h2>
@@ -518,6 +519,7 @@ function editGift(id, preset) {
   if (g && !g.secretFor) d.secretMode = secretTarget(d.for || []) ? 'none' : 'decoy';
   if (g && g.secretFor) d.secretMode = g.secretMode || 'decoy';
   if (!d.decoy) d.decoy = DECOYS[Math.floor(Math.random() * DECOYS.length)];
+  if (!g) { const t = secretTarget(d.for || []); if (t && t.kid) d.secretMode = 'hide'; }
   E = { isNew: !g, d, more: !!(g && (g.store || g.note || g.remDate || (g.receipt || []).length)) };
   drawEditor();
 }
@@ -535,8 +537,8 @@ function drawEditor() {
         ${d.for.length > 1 ? `<div class="muted small" id="eSplit"></div>` : ''}</div>
       <div><div class="lbl">Status</div><div class="seg v">${Object.keys(STATUS).map(k => `<button class="${d.status === k ? 'on' : ''}" data-act="estatus" data-id="${k}">${STATUS[k].n}</button>`).join('')}</div></div>
     </div>
-    <div class="lbl">Kind of gift</div>
-    <div class="seg type">${Object.keys(TYPES).map(k => `<button class="${d.type === k ? 'on' : ''}" data-act="etype" data-id="${k}">${TYPES[k].e} ${TYPES[k].n}</button>`).join('')}</div>
+    ${isKid() ? '' : `<div class="lbl">Kind of gift</div>
+    <div class="seg type">${Object.keys(TYPES).map(k => `<button class="${d.type === k ? 'on' : ''}" data-act="etype" data-id="${k}">${TYPES[k].e} ${TYPES[k].n}</button>`).join('')}</div>`}
     <div class="lbl">Photos</div>
     <div class="photos" id="ePhotos">${photoThumbs(d.photos, 'photos')}<label class="addph">📷<span>Add</span><input type="file" accept="image/*" multiple hidden data-ph="photos"></label></div>
     ${d.status !== 'list' ? returnRow(d) : ''}
@@ -700,14 +702,16 @@ function savePerson() {
 }
 
 /* invites */
+let INVKID = false;
 async function invite(forDevice) {
-  let pid = '', name = '';
+  let pid = '', name = ''; if (!forDevice) INVKID = false;
   if (!forDevice) {
     const cands = people().filter(p => !p.member && p.id !== myPerson());
     openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Invite someone</h2><span></span></div>
       <div class="form"><p>Who are you inviting? They get their own login on their phone and see the shared list.</p>
       ${cands.length ? `<div class="chips wrap">${cands.map(p => `<button class="chip" data-act="invitePerson" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}</div><div class="lbl">Or someone new</div>` : ''}
-      <input id="iName" class="inp bigtxt" maxlength="30" placeholder="e.g. Leslie"></div>
+      <input id="iName" class="inp bigtxt" maxlength="30" placeholder="e.g. Leslie">
+      <div class="rowx kidrow"><span>🧒 This is a kid<br><span class="muted small">Their app never shows Santa or stocking gifts. They can still keep their own gifts secret.</span></span><button class="toggle ${INVKID ? 'on' : ''}" data-act="ikid" aria-pressed="${INVKID}" aria-label="This is a kid"><i></i></button></div></div>
       <div class="sh-foot"><button class="btn primary big" data-act="inviteGo">Make an invite</button></div>`);
     return;
   }
@@ -719,16 +723,18 @@ async function inviteFor(pid, name) {
     const p = { id: 'p' + uid(), name, emoji: '', app: true }; change('person', p); pid = p.id;
     await sync();
   } else { const p = S.people[pid]; if (p && !p.app) change('person', Object.assign({}, p, { app: true })); await sync(); }
-  showInvite(pid, personName(pid), false);
+  showInvite(pid, personName(pid), false, INVKID);
 }
-async function showInvite(pid, name, device) {
+async function showInvite(pid, name, device, kid) {
   openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${device ? 'Another device' : 'Invite ' + esc(name)}</h2><span></span></div><div class="form center"><p>Making a code…</p></div>`);
-  let r; try { r = await api('/api/family/invite', {}); } catch (e) { r = null; }
+  let r; try { r = await api('/api/family/invite', kid ? { kid: true } : {}); } catch (e) { r = null; }
   if (!r || !r.ok) { $('#sheetBody .form').innerHTML = '<p>Making an invite needs a connection. Try again in a moment.</p>'; return; }
+  if (kid && !r.kid) { $('#sheetBody .form').innerHTML = '<p>Kid invites need the newer server. It is waiting to be installed. Try again after that.</p>'; return; }
   const link = location.origin + '/j/' + r.code + (pid ? '?p=' + pid : '');
   let qr = ''; try { qr = QR.svg(link, 220); } catch (e) {}
   $('#sheetBody').innerHTML = `<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${device ? 'Use on another device' : 'Invite ' + esc(name)}</h2><span></span></div>
   <div class="form center">
+    ${kid && !device ? `<p class="kidnote">🧒 Kid login: ${esc(name)} won't see Santa or stocking gifts.</p>` : ''}
     <p>${device ? 'On the other phone or computer, open PresentPulse and tap <b>Got a code?</b>, or scan this.' : `Have ${esc(name)} scan this with the phone camera, or send the link.`}</p>
     <div class="qr">${qr}</div>
     <div class="bigcode">${r.code}</div>
@@ -903,15 +909,18 @@ document.addEventListener('click', async ev => {
     case 'invite': return invite(false);
     case 'device': return invite(true);
     case 'invitePerson': return inviteFor(id, '');
+    case 'ikid': INVKID = !INVKID; el.classList.toggle('on', INVKID); el.setAttribute('aria-pressed', INVKID); return;
     case 'inviteGo': return inviteFor('', $('#iName').value.trim());
     case 'share': try { await navigator.share({ title: 'PresentPulse', text: 'Join our Christmas gift list on PresentPulse 🎄', url: id }); } catch (e) { if (e.name !== 'AbortError') { await navigator.clipboard.writeText(id).catch(() => {}); toast('Link copied'); } } return;
     case 'copy': try { await navigator.clipboard.writeText(id); toast('Link copied'); } catch (e) { toast(id); } return;
     /* editor */
-    case 'efor': readEditor(); E.d.for = E.d.for.includes(id) ? E.d.for.filter(x => x !== id) : [...E.d.for, id]; return drawEditor();
+    case 'efor': { readEditor(); E.d.for = E.d.for.includes(id) ? E.d.for.filter(x => x !== id) : [...E.d.for, id];
+      const t = secretTarget(E.d.for); if (E.isNew && !E.secretTouched && t) E.d.secretMode = t.kid ? 'hide' : 'decoy';   // gifts for a kid are hidden from them unless you choose otherwise
+      return drawEditor(); }
     case 'eaddperson': readEditor(); return editPerson(null, true);
     case 'estatus': readEditor(); E.d.status = id; return drawEditor();
     case 'etype': readEditor(); E.d.type = id; return drawEditor();
-    case 'esecret': readEditor(); E.d.secretMode = id; return drawEditor();
+    case 'esecret': readEditor(); E.d.secretMode = id; E.secretTouched = true; return drawEditor();
     case 'ereroll': { readEditor(); let n; do { n = DECOYS[Math.floor(Math.random() * DECOYS.length)]; } while (n === E.d.decoy); E.d.decoy = n; return drawEditor(); }
     case 'emore': readEditor(); E.more = !E.more; return drawEditor();
     case 'ephdel': readEditor(); E.d[el.dataset.w] = E.d[el.dataset.w].filter(x => x !== id); return drawEditor();

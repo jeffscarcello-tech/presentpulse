@@ -3,7 +3,7 @@
 // and runs the small sync server that keeps Jeff's and Leslie's phones in step.
 
 /* ===== Settings (plain values, safe to change) ===== */
-const LOADER = 'L2';                 // loader version, shown at /api/health
+const LOADER = 'L3';                 // loader version, shown at /api/health
 const APP_KIND = 'presentpulse';     // an app file for another app is refused
 const MAX_MEMBERS = 8;               // people (phones' owners) per family list
 const MAX_DEVICES = 20;              // phones and computers per family list
@@ -80,6 +80,10 @@ async function ensure(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS photos (hh TEXT NOT NULL, id TEXT NOT NULL, gift TEXT NOT NULL, by TEXT NOT NULL, created INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (hh, id))'),
     db.prepare('CREATE TABLE IF NOT EXISTS rl (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL)')
   ]);
+  // L3: kid logins. A kid never receives Santa or stocking gifts. Added columns (ignored if they are already there).
+  for (const q of ['ALTER TABLE members ADD COLUMN kid INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE invites ADD COLUMN kid INTEGER NOT NULL DEFAULT 0', "ALTER TABLE invites ADD COLUMN only TEXT NOT NULL DEFAULT ''"]) {
+    try { await db.prepare(q).run(); } catch (e) {}
+  }
   ready = true;
 }
 async function limited(db, ip, what) {
@@ -95,15 +99,15 @@ async function limited(db, ip, what) {
 async function auth(db, request) {
   const k = request.headers.get('X-PP-Key') || '';
   if (!/^[A-Za-z0-9]{20,64}$/.test(k)) return null;
-  const d = await db.prepare('SELECT d.hh AS hh, d.member AS member, d.seen AS seen, m.person AS person FROM devices d JOIN members m ON m.hh = d.hh AND m.id = d.member WHERE d.tok = ?1').bind(await sha(k)).first();
+  const d = await db.prepare('SELECT d.hh AS hh, d.member AS member, d.seen AS seen, m.person AS person, m.kid AS kid FROM devices d JOIN members m ON m.hh = d.hh AND m.id = d.member WHERE d.tok = ?1').bind(await sha(k)).first();
   if (!d) return null;
   const now = Date.now();
   if (now - d.seen > 3600e3) await db.prepare('UPDATE devices SET seen = ?1 WHERE tok = ?2').bind(now, await sha(k)).run();
-  return { hh: d.hh, me: d.member, person: d.person };
+  return { hh: d.hh, me: d.member, person: d.person, kid: !!d.kid };
 }
 async function familyInfo(db, hh) {
   const h = await db.prepare('SELECT id, name FROM hh WHERE id = ?1').bind(hh).first();
-  const m = (await db.prepare('SELECT id, name, person FROM members WHERE hh = ?1 ORDER BY created').bind(hh).all()).results || [];
+  const m = ((await db.prepare('SELECT id, name, person, kid FROM members WHERE hh = ?1 ORDER BY created').bind(hh).all()).results || []).map(x => ({ id: x.id, name: x.name, person: x.person, kid: !!x.kid }));
   return { hh: h ? { id: h.id, name: h.name } : null, members: m };
 }
 async function newDevice(db, hh, member) {
@@ -122,13 +126,16 @@ async function putItem(db, hh, id, kind, data) {
   await db.prepare('INSERT INTO items (hh, id, kind, seq, updated, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(hh, id) DO UPDATE SET kind = excluded.kind, seq = excluded.seq, updated = excluded.updated, data = excluded.data')
     .bind(hh, id, kind, seq, Number(data.updated) || Date.now(), JSON.stringify(data)).run();
 }
-function personRecord(id, name, member) {
+function personRecord(id, name, member, kid) {
   const now = Date.now();
-  return { id, name, emoji: '', member, created: now, updated: now };
+  return { id, name, emoji: '', member, kid: !!kid, created: now, updated: now };
 }
 
 /* What one member may see of a gift. Secrets are kept on the server, never sent to the person they are hidden from. */
-function viewGift(g, me, person) {
+const KID_HIDDEN_TYPES = ['santa', 'stocking'];   // kids never learn these exist
+const hiddenFromKid = (g, kid) => !!(kid && g && KID_HIDDEN_TYPES.includes(g.type));
+function viewGift(g, me, person, kid) {
+  if (hiddenFromKid(g, kid)) return { id: g.id, gone: true, updated: g.updated };
   if (!isSecretFrom(g, me, person)) return g;
   if (g.secretMode === 'decoy') {
     return { id: g.id, fake: true, name: clean(g.decoy, 80) || 'A lump of coal', year: g.year, later: !!g.later, for: g.for, type: g.type, status: g.status, by: g.by, created: g.created, updated: g.updated };
@@ -171,22 +178,24 @@ async function api(request, env, url) {
   if (p === '/api/family/peek') {
     if (await limited(db, ip, 'peek')) return err('slow_down', 429);
     const code = clean(url.searchParams.get('code'), 12).toUpperCase();
-    const inv = await db.prepare('SELECT hh, expires FROM invites WHERE code = ?1').bind(code).first();
+    const inv = await db.prepare('SELECT hh, expires, kid, only FROM invites WHERE code = ?1').bind(code).first();
     if (!inv || inv.expires < Date.now()) return err('code_not_found', 404);
     const f = await familyInfo(db, inv.hh);
     const ppl = ((await db.prepare("SELECT data FROM items WHERE hh = ?1 AND kind = 'person'").bind(inv.hh).all()).results || []).map(r => JSON.parse(r.data)).filter(x => !x.deleted && !x.member);
-    return json({ ok: true, family: f.hh.name, members: f.members.map(m => ({ id: m.id, name: m.name })), people: ppl.map(x => ({ id: x.id, name: x.name })) });
+    const ms = f.members.filter(m => inv.only ? m.id === inv.only : !inv.kid || m.kid);   // a kid code can only sign in as a kid
+    return json({ ok: true, family: f.hh.name, kid: !!inv.kid, members: ms.map(m => ({ id: m.id, name: m.name })), people: inv.only ? [] : ppl.map(x => ({ id: x.id, name: x.name })) });
   }
   if (p === '/api/family/join' && request.method === 'POST') {
     if (await limited(db, ip, 'join')) return err('slow_down', 429);
     const code = clean(body.code, 12).toUpperCase();
-    const inv = await db.prepare('SELECT hh, expires FROM invites WHERE code = ?1').bind(code).first();
+    const inv = await db.prepare('SELECT hh, expires, kid, only FROM invites WHERE code = ?1').bind(code).first();
     if (!inv || inv.expires < Date.now()) return err('code_not_found', 404);
     const hh = inv.hh;
     let member = clean(body.member, 20);
+    if (inv.only && member !== inv.only) return err('member_not_found', 404);   // a kid's "another device" code: only that kid
     if (member) {
-      const m = await db.prepare('SELECT id FROM members WHERE hh = ?1 AND id = ?2').bind(hh, member).first();
-      if (!m) return err('member_not_found', 404);
+      const m = await db.prepare('SELECT id, kid FROM members WHERE hh = ?1 AND id = ?2').bind(hh, member).first();
+      if (!m || (inv.kid && !m.kid)) return err('member_not_found', 404);
     } else {
       const name = clean(body.name, 30); if (!name) return err('name_needed');
       const c = await db.prepare('SELECT COUNT(*) AS n FROM members WHERE hh = ?1').bind(hh).first();
@@ -195,9 +204,9 @@ async function api(request, env, url) {
       let person = clean(body.person, 20);
       const pr = person ? await db.prepare("SELECT data FROM items WHERE hh = ?1 AND id = ?2 AND kind = 'person'").bind(hh, person).first() : null;
       let pd = pr ? JSON.parse(pr.data) : null;
-      if (!pd || pd.deleted || pd.member) { person = 'p' + rid(10); pd = personRecord(person, name, member); }
-      else { pd.member = member; pd.name = name; pd.updated = Date.now(); }
-      await db.prepare('INSERT INTO members (hh, id, name, person, created) VALUES (?1, ?2, ?3, ?4, ?5)').bind(hh, member, name, person, Date.now()).run();
+      if (!pd || pd.deleted || pd.member) { person = 'p' + rid(10); pd = personRecord(person, name, member, inv.kid); }
+      else { pd.member = member; pd.name = name; pd.kid = !!inv.kid; pd.updated = Date.now(); }
+      await db.prepare('INSERT INTO members (hh, id, name, person, created, kid) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(hh, member, name, person, Date.now(), inv.kid ? 1 : 0).run();
       await putItem(db, hh, person, 'person', pd);
     }
     await db.prepare('DELETE FROM invites WHERE code = ?1').bind(code).run();
@@ -207,7 +216,7 @@ async function api(request, env, url) {
 
   const who = await auth(db, request);
   if (!who) return err('not_signed_in', 401);
-  const { hh, me, person } = who;
+  const { hh, me, person, kid } = who;
 
   if (p === '/api/family/invite' && request.method === 'POST') {
     const now = Date.now();
@@ -215,8 +224,10 @@ async function api(request, env, url) {
     const c = await db.prepare('SELECT COUNT(*) AS n FROM invites WHERE hh = ?1').bind(hh).first();
     if (c.n >= 20) await db.prepare('DELETE FROM invites WHERE code = (SELECT code FROM invites WHERE hh = ?1 ORDER BY expires LIMIT 1)').bind(hh).run();
     const code = rnd(6);
-    await db.prepare('INSERT INTO invites (code, hh, by, expires) VALUES (?1, ?2, ?3, ?4)').bind(code, hh, me, now + INVITE_HOURS * 3600e3).run();
-    return json({ ok: true, code, expires: now + INVITE_HOURS * 3600e3 });
+    // a kid can only make a code for their own other device; a grown-up can make a kid code
+    const forKid = kid || !!body.kid, only = kid ? me : '';
+    await db.prepare('INSERT INTO invites (code, hh, by, expires, kid, only) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(code, hh, me, now + INVITE_HOURS * 3600e3, forKid ? 1 : 0, only).run();
+    return json({ ok: true, code, kid: forKid, expires: now + INVITE_HOURS * 3600e3 });
   }
   if (p === '/api/family/rename' && request.method === 'POST') {
     const name = clean(body.family, 40); if (!name) return err('name_needed');
@@ -247,6 +258,8 @@ async function api(request, env, url) {
         d.id = id;
         if (kind === 'gift') {
           if (isSecretFrom(old, me, person)) { rejected.push(id); continue; }   // only the giver can change a secret gift
+          if (hiddenFromKid(old, kid)) { rejected.push(id); continue; }         // a kid cannot touch a Santa or stocking gift
+          if (kid && KID_HIDDEN_TYPES.includes(d.type)) d.type = 'xmas';
           d.by = old ? old.by : me;
           if (old && old.photos) {   // photos taken off the gift are deleted
             const keep = new Set([...(d.photos || []), ...(d.receipt || [])]);
@@ -255,6 +268,7 @@ async function api(request, env, url) {
           }
         }
         if (kind === 'person' && old && old.member) d.member = old.member;
+        if (kind === 'person') { if (old && old.kid) d.kid = true; else delete d.kid; }   // only the server marks a kid
         if (kind === 'wish') {
           d.by = old ? old.by : me;
           if (old && wishClaimHidden(old, me, person)) { d.claimedBy = old.claimedBy; d.claimedGift = old.claimedGift || ''; }   // the wisher never sees or undoes a claim
@@ -267,7 +281,7 @@ async function api(request, env, url) {
     const rows = (await db.prepare('SELECT id, kind, seq, data FROM items WHERE hh = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3').bind(hh, since, PAGE).all()).results || [];
     const out = rows.map(r => {
       let d = JSON.parse(r.data);
-      if (r.kind === 'gift') d = viewGift(d, me, person);
+      if (r.kind === 'gift') d = viewGift(d, me, person, kid);
       if (r.kind === 'wish') d = viewWish(d, me, person);
       return { id: r.id, kind: r.kind, data: d };
     });
@@ -296,7 +310,7 @@ async function api(request, env, url) {
     const ph = await db.prepare('SELECT gift, by, data FROM photos WHERE hh = ?1 AND id = ?2').bind(hh, pm[1]).first();
     if (!ph) return err('not_found', 404);
     const g = await db.prepare("SELECT kind, data FROM items WHERE hh = ?1 AND id = ?2").bind(hh, ph.gift).first();
-    if (g ? (g.kind === 'gift' && isSecretFrom(JSON.parse(g.data), me, person)) : ph.by !== me) return err('not_found', 404);
+    if (g ? (g.kind === 'gift' && (isSecretFrom(JSON.parse(g.data), me, person) || hiddenFromKid(JSON.parse(g.data), kid))) : ph.by !== me) return err('not_found', 404);
     const m = ph.data.match(/^data:([^;]+);base64,(.*)$/);
     return new Response(b64bytes(m[2]), { headers: { ...SEC, 'Content-Type': m[1], 'Cache-Control': 'private, max-age=31536000, immutable' } });
   }
