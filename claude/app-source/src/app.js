@@ -530,8 +530,6 @@ function drawEditor() {
   <div class="form">
     <input id="eName" class="inp bigtxt" maxlength="120" placeholder="What's the gift?" value="${esc(d.name)}" autofocus enterkeyhint="done">
     ${linkRow(d)}
-    <div class="lbl">For</div>
-    <div class="chips wrap" id="eFor">${people().map(p => `<button class="chip ${d.for.includes(p.id) ? 'on' : ''}" data-act="efor" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}<button class="chip add" data-act="eaddperson">+ Person</button></div>
     <div class="two">
       <div><label class="lbl" for="eCost">Cost</label><div class="money"><span>$</span><input id="eCost" class="inp" inputmode="decimal" placeholder="0.00" value="${d.cost === '' || d.cost == null ? '' : esc(d.cost)}"></div>
         ${d.for.length > 1 ? `<div class="muted small" id="eSplit"></div>` : ''}</div>
@@ -539,6 +537,8 @@ function drawEditor() {
     </div>
     ${isKid() ? '' : `<div class="lbl">Kind of gift</div>
     <div class="seg type">${Object.keys(TYPES).map(k => `<button class="${d.type === k ? 'on' : ''}" data-act="etype" data-id="${k}">${TYPES[k].e} ${TYPES[k].n}</button>`).join('')}</div>`}
+    <div class="lbl">For</div>
+    <div class="chips wrap" id="eFor">${people().map(p => `<button class="chip ${d.for.includes(p.id) ? 'on' : ''}" data-act="efor" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}<button class="chip add" data-act="eaddperson">+ Person</button></div>
     <div class="lbl">Photos</div>
     <div class="photos" id="ePhotos">${photoThumbs(d.photos, 'photos')}<label class="addph">📷<span>Add</span><input type="file" accept="image/*" multiple hidden data-ph="photos"></label></div>
     ${d.status !== 'list' ? returnRow(d) : ''}

@@ -451,6 +451,12 @@ async function run(width) {
   ok(await J.evaluate(() => Object.values(window.__presentpulse.S.people).find(p => p.name === 'Rex').look.sp === 'dog'), 'Rex saved as a dog');
   await J.screenshot({ path: path.join(shots, `pets-${width}.png`) });
 
+  // ===== t17: names picker sits under Kind of gift =====
+  await J.click('[data-tab=gifts]'); await J.click('#fab'); await J.waitForSelector('#eFor');
+  ok(await J.evaluate(() => { const k = [...document.querySelectorAll('#sheetBody .lbl')].find(e => e.textContent.trim() === 'Kind of gift'), f = document.querySelector('#eFor'), c = document.querySelector('#eCost');
+    return k && (k.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) && (c.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'names are under Kind of gift (after cost and status)');
+  await J.click('[data-act=close]');
+
   // settings: version, update check
   await J.click('[data-tab=settings]');
   ok((await J.textContent('#ver')).trim() === JSON.parse(fs.readFileSync(path.join(here, '../claude/app-source/version.json'), 'utf8')).build, 'version shown matches build');
