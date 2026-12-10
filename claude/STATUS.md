@@ -3,7 +3,7 @@
 Updated 2026-12-10 (first chat, t15).
 
 ## Installed
-- TEST site: https://presentpulsetest.jeffscarcello.workers.dev (Worker `presentpulsetest`, loader L2)
+- TEST site: https://presentpulsetest.jeffscarcello.workers.dev (Worker `presentpulsetest`, loader L3)
 - Database: D1 `presentpulsetest` (id 3c8fb6a4-74fc-4332-821d-93bd172ecec7), bound as `DB`
 - Updater: Worker `presentpulse-updater` (D1 `TEST_DB`, secret `HOOK_SECRET`, cron every 5 minutes)
   Status page: https://presentpulse-updater.jeffscarcello.workers.dev
@@ -12,14 +12,14 @@ Updated 2026-12-10 (first chat, t15).
 - LIVE site: not made yet. Needs Jeff's yes.
 
 ## Newest files
-- App build: pp-dec10-t15 (label: Kid logins). Kid invites need loader L3. in test/app.json. Needs loader L2 (deployed).
+- App build: pp-dec10-t15 (label: Kid logins). Needs loader L3 (deployed). in test/app.json. Needs loader L2 (deployed).
 - App source: claude/app-source/src (build with build.mjs). Cartoon looks are in src/look.js.
-- Site Worker source: claude/workers/loader.txt = L2, deployed to presentpulsetest 2026-12-09 19:06 UTC with Jeff's yes (SHA-256 512316e1...90dc, read back and matched).
+- Site Worker source: claude/workers/loader.txt = L3, deployed to presentpulsetest 2026-12-10 15:20 UTC with Jeff's yes (SHA-256 a8019ae2...dc55, read back and matched; ADMIN_PASSWORD and DB bindings kept). The kid columns are added by the first API call after deploy.
 - Updater source: claude/workers/updater.txt (deployed, SHA-256 5dc7d3a1...ef4d)
 - Tests: tests/server.test.mjs (67 checks), tests/browser.test.mjs (94 checks per size, 390 and 1280 px), tests/layout.test.mjs (every screen and popup at 375/390 px, 44 checks), tests/qr.test.cjs (needs jsqr; not run for t6, QR code unchanged)
 
 ## Waiting on Jeff
-- Yes to upload loader L3 (kid logins) to the test site. claude/workers/loader.txt is L3; deployed is still L2. Until then kid invites show "needs the newer server".
+- Try a kid invite (Settings > Invite someone > This is a kid) on a real phone.
 - Open the home-screen app, check Settings shows pp-dec10-t15, and say if the top is clear now and the cartoon looks (People > pencil > Make a cartoon look) feel like DingSquad.
 - Confirm the Report a problem address presentpulse@shotpulse.app reaches his inbox.
 - Try it on two real phones (Jeff and Leslie).
