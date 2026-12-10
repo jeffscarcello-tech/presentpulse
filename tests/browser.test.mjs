@@ -358,13 +358,31 @@ async function run(width) {
   await J.click('[data-act=reorder]');
   ok(!(await J.isVisible('[data-act=pmove]')), 'Done leaves reorder mode');
   await J.click('[data-tab=gifts]');
-  const chipNames = await J.$$eval('[data-act=fperson][data-id]:not([data-id=""])', els => els.map(e => e.textContent.trim()));
-  ok(chipNames[0] === after2[0], 'gift page chips follow the new order');
+  const chipNames = await J.$$eval('[data-act=fperson][data-id]:not([data-id=""])', els => els.map(e => e.lastChild.textContent.trim()));
+  ok(chipNames[0] === after2[0], 'gift page chips follow the new order: ' + chipNames.slice(0, 3).join(',') + ' vs ' + after2.slice(0, 3).join(','));
   await syncNow(J); await syncNow(L);
   await L.click('[data-tab=people]');
   await L.waitForFunction(n => document.querySelector('.list .person .gname') && document.querySelector('.list .person .gname').childNodes[0].textContent.trim() === n, after2[0], { timeout: 8000 })
     .then(() => ok(true, 'new order syncs to the other phone'), () => ok(false, 'new order syncs to the other phone'));
   await L.click('[data-tab=gifts]');
+
+  // ===== t13: sorting, status order =====
+  await J.click('[data-tab=gifts]');
+  const giftObjs = () => J.evaluate(() => { const A = window.__presentpulse; return [...document.querySelectorAll('.list .gift')].map(e => A.S.gifts[e.dataset.id]); });
+  let gl = await giftObjs();
+  ok(gl.every((g, i) => !i || (Number(gl[i - 1].created) || Number(gl[i - 1].updated)) >= (Number(g.created) || Number(g.updated))), 'newest gifts at the top by default');
+  await J.selectOption('#sort', 'high'); gl = await giftObjs();
+  ok(gl.every((g, i) => !i || (Number(gl[i - 1].cost) || 0) >= (Number(g.cost) || 0)), 'sort by price high to low');
+  await J.selectOption('#sort', 'low'); gl = await giftObjs();
+  ok(gl.every((g, i) => !i || (Number(gl[i - 1].cost) || 0) <= (Number(g.cost) || 0)), 'sort by price low to high');
+  await J.selectOption('#sort', 'name'); gl = await giftObjs();
+  ok(gl.every((g, i) => !i || String(gl[i - 1].name).localeCompare(String(g.name)) <= 0), 'sort by name');
+  await J.selectOption('#sort', 'new');
+  ok((await J.$$eval('.seg [data-act=fstatus]', els => els.map(e => e.textContent.trim()))).join(',') === 'All,Bought,To buy,Wrapped', 'filter order: Bought, To buy, Wrapped');
+  await J.click('#fab'); await J.waitForSelector('#eName');
+  ok((await J.$$eval('[data-act=estatus]', els => els.map(e => e.textContent.trim()))).join(',') === 'Bought,On the list,Wrapped', 'status order in the form: Bought, On the list, Wrapped');
+  ok(await J.evaluate(() => { const i = document.querySelector('#eLink'); const c = document.createElement('canvas').getContext('2d'); const cs = getComputedStyle(i); c.font = cs.fontSize + ' ' + cs.fontFamily; return c.measureText(i.placeholder).width <= i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }), 'store link hint fits in its box');
+  await J.click('[data-act=close]');
 
   // settings: version, update check
   await J.click('[data-tab=settings]');

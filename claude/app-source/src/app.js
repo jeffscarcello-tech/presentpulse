@@ -8,7 +8,8 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const thisYear = () => new Date().getFullYear();
 const TYPES = { xmas: { e: '🎁', n: 'Christmas' }, santa: { e: '🎅', n: 'Santa' }, stocking: { e: '🧦', n: 'Stocking' } };
-const STATUS = { list: { n: 'On the list', s: 'To buy' }, bought: { n: 'Bought', s: 'Bought' }, wrapped: { n: 'Wrapped', s: 'Wrapped' } };
+const STATUS = { bought: { n: 'Bought', s: 'Bought' }, list: { n: 'On the list', s: 'To buy' }, wrapped: { n: 'Wrapped', s: 'Wrapped' } };   // shown in this order
+const SORTS = [['new', 'Newest first'], ['old', 'Oldest first'], ['high', 'Price: high to low'], ['low', 'Price: low to high'], ['name', 'Name A to Z'], ['person', 'Person'], ['status', 'Status']];
 const DECOYS = ['A lump of coal', 'Dirty socks', 'One used sock', 'A potato', 'Fruitcake from 1987', 'An empty box', 'A pet rock', 'Expired coupons', 'Belly button lint', 'Half a sandwich', 'A very ugly sweater', 'Socks with holes', 'A rubber band ball', 'A single mitten', 'Last year’s calendar', 'A bag of sand', 'A broken umbrella', 'Half-used toothpaste', 'An IOU', 'A twig', 'A participation trophy', 'A box of air', 'Cold leftovers', 'A wet noodle', 'Reindeer droppings', 'A re-gifted candle'];
 const EMOJIS = ['', '🎅', '🤶', '🧑‍🎄', '🧝', '🧝‍♀️', '⛄', '☃️', '🦌', '🐻‍❄️', '🐧', '🧸', '🎄', '⭐', '🍪', '🍭', '🎀', '🔔', '🐶', '🐱', '👶', '👧', '👦', '👩', '👨', '👵', '👴', '🦊', '🦄', '🐰', '⚽', '🏒', '🎮', '🎨', '🎸', '📚'];
 const COLORS = ['#b3202a', '#1e6b3c', '#c98a12', '#2b5d9b', '#7b3fa0', '#c2185b', '#00796b', '#6d4c41'];
@@ -280,6 +281,18 @@ function giftCard(g) {
   </div>`;
 }
 /* a gift for several people: on one person's list show their share, otherwise the full price with the share under it */
+const addedAt = g => Number(g.created) || Number(g.updated) || 0;
+function sortGifts(list, how) {
+  const ord = { bought: 0, list: 1, wrapped: 2 }, share = g => { const c = Number(g.cost) || 0, n = (g.for || []).length; return S.ui.person && n > 1 ? c / n : c; };
+  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
+  const f = {
+    new: (a, b) => addedAt(b) - addedAt(a), old: (a, b) => addedAt(a) - addedAt(b),
+    high: (a, b) => share(b) - share(a) || byName(a, b), low: (a, b) => share(a) - share(b) || byName(a, b),
+    name: byName, status: (a, b) => (ord[a.status] - ord[b.status]) || addedAt(b) - addedAt(a),
+    person: (a, b) => personName((a.for || [])[0]).localeCompare(personName((b.for || [])[0])) || byName(a, b)
+  }[how] || ((a, b) => addedAt(b) - addedAt(a));
+  return list.sort(f);
+}
 function priceHtml(g) {
   const c = Number(g.cost) || 0, n = (g.for || []).length;
   if (!c) return '<div class="price"></div>';
@@ -296,8 +309,7 @@ function giftsView() {
   if (S.ui.status !== 'all') list = list.filter(g => g.status === S.ui.status);
   const q = S.ui.q.trim().toLowerCase();
   if (q) list = list.filter(g => [g.name, g.store, g.note, ...(g.for || []).map(personName)].join(' ').toLowerCase().includes(q));
-  const ord = { list: 0, bought: 1, wrapped: 2 };
-  list.sort((a, b) => (ord[a.status] - ord[b.status]) || personName((a.for || [])[0]).localeCompare(personName((b.for || [])[0])) || String(a.name).localeCompare(String(b.name)));
+  sortGifts(list, S.ui.sort || 'new');
   const pt = S.ui.person ? (T.by[S.ui.person] || { spent: 0, planned: 0, n: 0 }) : { spent: T.spent, planned: T.planned, n: T.n };
   const carry = carryList(y), showCarry = carry.length && !S.ui.carryOff[y] && Number(y) >= thisYear();
   const others = S.members.filter(m => m.id !== S.me).length;
@@ -316,9 +328,9 @@ function giftsView() {
     <button class="chip add" data-act="newperson">+ Person</button>
   </div>
   <div class="seg">
-    ${[['all', 'All'], ['list', 'To buy'], ['bought', 'Bought'], ['wrapped', 'Wrapped']].map(([k, n]) => `<button class="${S.ui.status === k ? 'on' : ''}" data-act="fstatus" data-id="${k}">${n}</button>`).join('')}
+    ${[['all', 'All'], ['bought', 'Bought'], ['list', 'To buy'], ['wrapped', 'Wrapped']].map(([k, n]) => `<button class="${S.ui.status === k ? 'on' : ''}" data-act="fstatus" data-id="${k}">${n}</button>`).join('')}
   </div>
-  <div class="search"><input id="q" class="inp" type="search" placeholder="🔍 Search gifts" value="${esc(S.ui.q)}"></div>
+  <div class="search"><input id="q" class="inp" type="search" placeholder="🔍 Search gifts" value="${esc(S.ui.q)}"><label class="sortbox"><span>Sort</span><select id="sort" class="inp" aria-label="Sort gifts">${SORTS.map(([k, n]) => `<option value="${k}" ${(S.ui.sort || 'new') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
   <div class="list">${list.length ? list.map(giftCard).join('') : emptyGifts()}</div>`;
 }
 function dueReturns() { return gifts().filter(g => g.returnBy && !g.kept && !g.returned && !g.fake && daysUntil(g.returnBy) <= 14 && daysUntil(g.returnBy) >= -3).sort((a, b) => a.returnBy.localeCompare(b.returnBy)); }
@@ -571,7 +583,7 @@ function readEditor() {
   if ($('#eDecoy')) d.decoy = v('eDecoy').trim() || DECOYS[0];
 }
 function linkRow(d) {
-  return `<div class="linkrow"><input id="eLink" class="inp" type="url" inputmode="url" maxlength="2000" placeholder="🔗 Paste a store link (fills in the rest)" value="${esc(d.link || '')}"><button class="btn ghost small" data-act="eunfurl" aria-label="Fill in from link">Fill in</button></div><div class="muted small" id="eLinkMsg"></div>`;
+  return `<div class="linkrow"><input id="eLink" class="inp" type="url" inputmode="url" maxlength="2000" placeholder="🔗 Store link (optional)" value="${esc(d.link || '')}"><button class="btn ghost small" data-act="eunfurl" aria-label="Fill in from link">Fill in</button></div><div class="muted small" id="eLinkMsg">${d.link ? '' : 'Paste a link and it fills in the name, price and picture.'}</div>`;
 }
 function returnRow(d) {
   const base = d.boughtAt || today();
@@ -986,6 +998,7 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'q') { S.ui.q = ev.target.value; save(); const pos = ev.target.selectionStart; render(); const q = $('#q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) {} }
   if (ev.target.id === 'eCost') splitLine();
 });
+document.addEventListener('change', ev => { if (ev.target.id === 'sort') { S.ui.sort = ev.target.value; save(); render(); } });
 /* pasting a link (into the name or link box) fills in the gift or wish */
 document.addEventListener('paste', ev => {
   const t = ev.target; if (!['eName', 'wiName', 'eLink'].includes(t.id)) return;
