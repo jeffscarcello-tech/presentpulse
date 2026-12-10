@@ -399,11 +399,15 @@ function settingsView() {
 }
 
 /* ---------- sheets ---------- */
-function openSheet(html, cls = '') {
-  const sh = $('#sheet'); sh.className = 'sheet on ' + cls; $('#sheetBody').innerHTML = html; document.body.classList.add('noscroll');
-  hydratePhotos(sh); const f = $('[autofocus]', sh); if (f && matchMedia('(pointer:fine)').matches) f.focus();
+/* key: the same form drawn again (after a tap inside it) keeps its scroll place instead of jumping to the top */
+function openSheet(html, cls = '', key = '') {
+  const sh = $('#sheet'), same = key && sh.classList.contains('on') && sh.dataset.key === key;
+  const old = same ? $('#sheetBody .form') : null, y = old ? old.scrollTop : 0;
+  sh.className = 'sheet on ' + cls; sh.dataset.key = key; $('#sheetBody').innerHTML = html; document.body.classList.add('noscroll');
+  if (same) { const f = $('#sheetBody .form'); if (f) f.scrollTop = y; }
+  hydratePhotos(sh); const f = $('[autofocus]', sh); if (!same && f && matchMedia('(pointer:fine)').matches) f.focus({ preventScroll: true });
 }
-function closeSheet() { $('#sheet').className = 'sheet'; $('#sheetBody').innerHTML = ''; document.body.classList.remove('noscroll'); E = null; W = null; LB = null; }
+function closeSheet() { $('#sheet').className = 'sheet'; $('#sheet').dataset.key = ''; $('#sheetBody').innerHTML = ''; document.body.classList.remove('noscroll'); E = null; W = null; LB = null; }
 
 /* gift editor */
 let E = null, W = null;
@@ -459,7 +463,7 @@ function drawWish() {
       ${!W.isNew && d.claimedBy === S.me ? `<button class="btn ghost" data-act="wunclaim">Not getting it after all</button>` : ''}
       ${W.isNew ? '' : `<button class="btn ghost danger" data-act="wdelete">Delete wish</button>`}
     </div>
-    ${!W.isNew && d.by ? `<div class="muted small center">Added by ${esc(memberName(d.by))}</div>` : ''}</div>`, 'editor');
+    ${!W.isNew && d.by ? `<div class="muted small center">Added by ${esc(memberName(d.by))}</div>` : ''}</div>`, 'editor', 'wish:' + W.d.id);
 }
 function readWish() {
   const d = W.d, v = id => { const el = $('#' + id); return el ? el.value : ''; };
@@ -540,7 +544,7 @@ function drawEditor() {
       ${E.isNew ? '' : `<button class="btn ghost danger" data-act="edelete">Delete</button>`}
     </div>
     ${!E.isNew && E.d.by ? `<div class="muted small center">Added by ${esc(memberName(E.d.by))}</div>` : ''}
-  </div>`, 'editor');
+  </div>`, 'editor', 'gift:' + E.d.id);
   splitLine();
 }
 function secretBox(p) {
@@ -642,13 +646,13 @@ function drawPerson() {
     ${d.member ? `<p class="muted small">${esc(d.name)} uses PresentPulse.</p>` : `<div class="rowx"><span>Uses PresentPulse<br><span class="muted small">Lets you keep gifts secret from them</span></span><button class="toggle ${d.app ? 'on' : ''}" data-act="papp"><i></i></button></div>`}
   </div>
   <div class="sh-foot"><button class="btn primary big" data-act="psave">Save</button>
-  ${!P.isNew && !d.member && d.id !== myPerson() ? `<button class="btn ghost danger wide" data-act="pdelete">Remove ${esc(d.name)}</button>` : ''}</div>`);
+  ${!P.isNew && !d.member && d.id !== myPerson() ? `<button class="btn ghost danger wide" data-act="pdelete">Remove ${esc(d.name)}</button>` : ''}</div>`, '', 'person:' + P.d.id);
 }
 /* cartoon look builder ("My look") */
 let LB = null;
 function openLook() { LB = { l: lookClean(P.d.look) || lookRandom() }; drawLook(true); }
 function drawLook(first) {
-  const l = LB.l, f = $('#lkForm'), y = !first && f ? f.scrollTop : 0;
+  const l = LB.l;
   const tiles = (k, list, pic) => `<div class="lktiles">${list.map(([v, t]) => `<button class="lktile ${l[k] === v ? 'on' : ''}" data-act="lkset" data-k="${k}" data-id="${v}" aria-label="${t}">${pic ? pic(v) : ''}<span>${t}</span></button>`).join('')}</div>`;
   const words = (k, list) => `<div class="lkwords">${list.map(([v, t]) => `<button class="lkword ${l[k] === v ? 'on' : ''}" data-act="lkset" data-k="${k}" data-id="${v}">${t}</button>`).join('')}</div>`;
   const dots = (k, list, lbl) => `<div class="lkdots">${list.map((c, i) => `<button class="lkdot ${l[k] === c ? 'on' : ''}" data-act="lkset" data-k="${k}" data-id="${c}" style="background:${c}" aria-label="${lbl} ${i + 1}"></button>`).join('')}</div>`;
@@ -668,8 +672,7 @@ function drawLook(first) {
     <div class="lbl">Extras</div>${tiles('extra', LOOK.extras, v => lookSVG(Object.assign({}, l, { extra: v }), 'head'))}
     <div class="rowx"><span>Freckles</span><button class="toggle ${l.freckles ? 'on' : ''}" data-act="lkfreck" aria-label="Freckles"><i></i></button></div>
   </div>
-  <div class="sh-foot lkfoot"><button class="btn ghost big" data-act="lkcancel">Cancel</button><button class="btn primary big" data-act="lksave">Save ✓</button></div>`, 'looksheet');
-  const nf = $('#lkForm'); if (nf && y) nf.scrollTop = y;
+  <div class="sh-foot lkfoot"><button class="btn ghost big" data-act="lkcancel">Cancel</button><button class="btn primary big" data-act="lksave">Save ✓</button></div>`, 'looksheet', 'look:' + P.d.id);
 }
 function savePerson() {
   const d = P.d; d.name = $('#pName').value.trim();

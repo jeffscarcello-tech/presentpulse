@@ -1,6 +1,6 @@
 # PresentPulse status
 
-Updated 2026-12-10 (first chat, t10).
+Updated 2026-12-10 (first chat, t11).
 
 ## Installed
 - TEST site: https://presentpulsetest.jeffscarcello.workers.dev (Worker `presentpulsetest`, loader L2)
@@ -12,14 +12,14 @@ Updated 2026-12-10 (first chat, t10).
 - LIVE site: not made yet. Needs Jeff's yes.
 
 ## Newest files
-- App build: pp-dec10-t10 (label: Shared gifts show each persons share) in test/app.json. Needs loader L2 (deployed).
+- App build: pp-dec10-t11 (label: Forms keep your place when you tap) in test/app.json. Needs loader L2 (deployed).
 - App source: claude/app-source/src (build with build.mjs). Cartoon looks are in src/look.js.
 - Site Worker source: claude/workers/loader.txt = L2, deployed to presentpulsetest 2026-12-09 19:06 UTC with Jeff's yes (SHA-256 512316e1...90dc, read back and matched).
 - Updater source: claude/workers/updater.txt (deployed, SHA-256 5dc7d3a1...ef4d)
 - Tests: tests/server.test.mjs (67 checks), tests/browser.test.mjs (94 checks per size, 390 and 1280 px), tests/layout.test.mjs (every screen and popup at 375/390 px, 42 checks), tests/qr.test.cjs (needs jsqr; not run for t6, QR code unchanged)
 
 ## Waiting on Jeff
-- Open the home-screen app, check Settings shows pp-dec10-t10, and say if the top is clear now and the cartoon looks (People > pencil > Make a cartoon look) feel like DingSquad.
+- Open the home-screen app, check Settings shows pp-dec10-t11, and say if the top is clear now and the cartoon looks (People > pencil > Make a cartoon look) feel like DingSquad.
 - Confirm the Report a problem address presentpulse@shotpulse.app reaches his inbox.
 - Try it on two real phones (Jeff and Leslie).
 

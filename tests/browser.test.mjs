@@ -334,6 +334,19 @@ async function run(width) {
   ok((await J.innerText('.gift:has-text("Running shoes") .pshare')).includes('of $180'), 'and the full price under it');
   await J.click('[data-act=fperson][data-id=""]');
 
+  // ===== t11: tapping inside the gift form keeps your place =====
+  await J.click('#fab'); await J.waitForSelector('#eName');
+  await J.click('[data-act=emore]');
+  await J.evaluate(() => { document.querySelector('#sheetBody .form').scrollTop = 300; });
+  const y0 = await J.evaluate(() => document.querySelector('#sheetBody .form').scrollTop);
+  await J.click('[data-act=etype][data-id=santa]');
+  const y1 = await J.evaluate(() => document.querySelector('#sheetBody .form').scrollTop);
+  ok(y0 > 100 && Math.abs(y1 - y0) < 2, `gift form keeps its scroll place after a tap (${y0} -> ${y1})`);
+  await J.click('[data-act=close]');
+  await J.click('#fab'); await J.waitForSelector('#eName');
+  ok(await J.evaluate(() => document.querySelector('#sheetBody .form').scrollTop === 0), 'a new form still starts at the top');
+  await J.click('[data-act=close]');
+
   // settings: version, update check
   await J.click('[data-tab=settings]');
   ok((await J.textContent('#ver')).trim() === JSON.parse(fs.readFileSync(path.join(here, '../claude/app-source/version.json'), 'utf8')).build, 'version shown matches build');
