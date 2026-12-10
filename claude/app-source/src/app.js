@@ -679,6 +679,8 @@ function drawLook(first) {
   openSheet(`<div class="sh-head"><button class="icon" data-act="lkcancel" aria-label="Close">✕</button><h2>My look</h2><span></span></div>
   <div class="lkstage"><div class="lkfig">${lookSVG(l, 'body')}</div><div class="lkside"><div class="lkface">${lookSVG(l, 'head')}</div><button class="lkrand" data-act="lkrand">🎲 Random</button></div></div>
   <div class="form lkform" id="lkForm">
+    <div class="lbl">Who is it?</div>${words('sp', [['human', '🙂 Person'], ['dog', '🐶 Dog'], ['cat', '🐱 Cat']])}
+    ${l.sp !== 'human' ? petForm(l, tiles, words, dots, bar) : `
     <div class="lbl">Girl or boy?</div>${words('g', [['girl', 'Girl'], ['boy', 'Boy']])}
     <div class="lbl">Skin tone</div>${dots('skin', LOOK.skins, 'Skin tone')}
     <div class="lbl">Hair style</div>${tiles('hair', LOOK.hairs, v => lookHairTile(l, v))}
@@ -689,9 +691,21 @@ function drawLook(first) {
     <div class="lbl">Top</div>${words('top', LOOK.topTypes)}${dots('topC', LOOK.tops, 'Top colour')}
     <div class="lbl">Bottoms</div>${words('bot', LOOK.botTypes)}${dots('botC', LOOK.bottoms, 'Bottoms colour')}
     <div class="lbl">Extras</div>${tiles('extra', LOOK.extras, v => lookSVG(Object.assign({}, l, { extra: v }), 'head'))}
-    <div class="rowx"><span>Freckles</span><button class="toggle ${l.freckles ? 'on' : ''}" data-act="lkfreck" aria-label="Freckles"><i></i></button></div>
+    <div class="rowx"><span>Freckles</span><button class="toggle ${l.freckles ? 'on' : ''}" data-act="lkfreck" aria-label="Freckles"><i></i></button></div>`}
   </div>
   <div class="sh-foot lkfoot"><button class="btn ghost big" data-act="lkcancel">Cancel</button><button class="btn primary big" data-act="lksave">Save ✓</button></div>`, 'looksheet', 'look:' + P.d.id);
+}
+function petForm(l, tiles, words, dots, bar) {
+  const dog = l.sp === 'dog', pic = ch => v => lookSVG(Object.assign({}, l, ch(v)), 'head');
+  return `<div class="lbl">Ears</div>${tiles('ears', dog ? PET.dogEars : PET.catEars, pic(v => ({ ears: v, extra: 'none' })))}
+    <div class="lbl">Fur colour</div>${dots('fur', PET.furs, 'Fur colour')}
+    <div class="lbl">Markings</div>${tiles('mark', dog ? PET.dogMarks : PET.catMarks, pic(v => ({ mark: v, extra: 'none' })))}
+    ${['spots', 'patch'].includes(l.mark) ? `<div class="lbl">Marking colour</div>${dots('fur2', PET.furs, 'Marking colour')}` : ''}
+    <div class="lbl">Eye colour</div>${dots('eye', dog ? PET.dogEyes : PET.catEyes, 'Eye colour').replace('background:odd', 'background:linear-gradient(90deg,#f2c12e 50%,#4aa3f0 50%)')}
+    <div class="lbl">Nose</div>${dots('nose', PET.noses, 'Nose colour')}
+    <div class="lbl">Size</div>${tiles('size', PET.sizes, v => bar({ small: 26, medium: 36, big: 46 }[v]))}
+    <div class="lbl">Collar</div>${dots('collar', PET.collars, 'Collar').replace('background:none', 'background:repeating-linear-gradient(45deg,#fff 0 5px,#e9e1d4 5px 10px)')}
+    <div class="lbl">Extras</div>${tiles('extra', PET.extras, pic(v => ({ extra: v })))}`;
 }
 function savePerson() {
   const d = P.d; d.name = $('#pName').value.trim();
@@ -971,9 +985,11 @@ document.addEventListener('click', async ev => {
     case 'pemoji': P.d.name = $('#pName').value; P.d.emoji = id; P.d.photo = ''; P.d.look = null; return drawPerson();
     case 'pcolor': P.d.name = $('#pName').value; P.d.color = id; P.d.emoji = ''; P.d.photo = ''; P.d.look = null; return drawPerson();
     case 'lkopen': P.d.name = $('#pName').value; return openLook();
-    case 'lkset': { const k = el.dataset.k; if (!LB || !(k in LB.l)) return; LB.l[k] = id; if (k === 'g' && !(id === 'boy' ? LOOK.boyHair : LOOK.girlHair).includes(LB.l.hair)) LB.l.hair = id === 'boy' ? 'short' : 'long'; return drawLook(); }
+    case 'lkset': { const k = el.dataset.k; if (!LB || !(k in LB.l)) return;
+      if (k === 'sp') { if (id === LB.l.sp) return; LB.keep = LB.keep || {}; LB.keep[LB.l.sp] = LB.l; LB.l = LB.keep[id] || (id === 'human' ? lookRandom() : petRandom(id)); return drawLook(); }
+      LB.l[k] = id; if (k === 'g' && !(id === 'boy' ? LOOK.boyHair : LOOK.girlHair).includes(LB.l.hair)) LB.l.hair = id === 'boy' ? 'short' : 'long'; return drawLook(); }
     case 'lkfreck': if (LB) { LB.l.freckles = !LB.l.freckles; drawLook(); } return;
-    case 'lkrand': if (LB) { LB.l = lookRandom(LB.l.g); drawLook(); } return;
+    case 'lkrand': if (LB) { LB.l = LB.l.sp === 'human' ? lookRandom(LB.l.g) : petRandom(LB.l.sp); drawLook(); } return;
     case 'lksave': if (LB && P) { P.d.look = lookClean(LB.l); P.d.photo = ''; P.d.emoji = ''; } LB = null; return drawPerson();
     case 'lkcancel': LB = null; return P ? drawPerson() : closeSheet();
     case 'pnophoto': P.d.name = $('#pName').value; P.d.photo = ''; return drawPerson();

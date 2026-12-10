@@ -20,8 +20,10 @@ const lkPick = a => a[Math.floor(Math.random() * a.length)];
 const lkIds = a => a.map(x => x[0]);
 function lookClean(l) {
   if (!l || typeof l !== 'object') return null;
+  if (l.sp === 'dog' || l.sp === 'cat') return petClean(l);
   const one = (v, list, d) => list.includes(v) ? v : d;
   return {
+    sp: 'human',
     g: l.g === 'boy' ? 'boy' : 'girl',
     skin: one(l.skin, LOOK.skins, LOOK.skins[2]),
     hair: one(l.hair, lkIds(LOOK.hairs), 'long'),
@@ -200,6 +202,7 @@ function lookSVG(look, kind = 'head', bg = '') {
   const l = lookClean(look); if (!l) return '';
   const key = kind + bg + JSON.stringify(l);
   if (LK_CACHE.has(key)) return LK_CACHE.get(key);
+  if (l.sp !== 'human') { const svg = petSVG(l, kind, bg); if (LK_CACHE.size > 400) LK_CACHE.clear(); LK_CACHE.set(key, svg); return svg; }
   const legLen = { short: 18, average: 28, tall: 38 }[l.height];
   const back = lkHairBack(l), head = lkFace(l) + lkHairFront(l) + lkGlasses(l) + lkExtra(l);
   let svg;
@@ -216,3 +219,127 @@ function lookSVG(look, kind = 'head', bg = '') {
 }
 /* one hair tile, used in the builder: the current look with that hair */
 function lookHairTile(l, hair) { return lookSVG(Object.assign({}, l, { hair, extra: 'none', glasses: 'none' }), 'head'); }
+
+/* ===== Dogs and cats ===== */
+let LK_PID = 0;
+const PET = {
+  furs: ['#2a2220', '#5b3a26', '#8a5a2e', '#c98a4a', '#e8c07a', '#f3e6c8', '#ffffff', '#9aa0aa', '#5e6470', '#e07b39'],
+  noses: ['#2a2220', '#f08aa6', '#6e4429'],
+  dogEyes: ['#5a3a1a', '#24160d', '#8a6a1f', '#3b82e6'],
+  catEyes: ['#7cc242', '#f2c12e', '#4aa3f0', '#e08a1e', '#2e8b57', 'odd'],
+  collars: ['none', '#e53935', '#3b82e6', '#2fa84f', '#ffd23f', '#ff4fa3', '#8e44ef', '#2b2140'],
+  dogEars: [['floppy', 'Floppy'], ['pointy', 'Pointy'], ['folded', 'Folded'], ['long', 'Long']],
+  catEars: [['pointy', 'Pointy'], ['folded', 'Folded'], ['tufted', 'Tufted'], ['round', 'Round']],
+  dogMarks: [['none', 'Plain'], ['spots', 'Spots'], ['patch', 'Eye patch'], ['blaze', 'White face']],
+  catMarks: [['none', 'Plain'], ['tabby', 'Tabby'], ['tuxedo', 'Tuxedo'], ['calico', 'Calico'], ['points', 'Siamese']],
+  sizes: [['small', 'Small'], ['medium', 'Medium'], ['big', 'Big']],
+  extras: [['none', 'None'], ['santa', 'Santa hat'], ['elf', 'Elf hat'], ['antlers', 'Antlers'], ['sweater', 'Xmas sweater'], ['bandana', 'Bandana'], ['bow', 'Bow']]
+};
+function petClean(l) {
+  const one = (v, list, d) => list.includes(v) ? v : d, dog = l.sp === 'dog';
+  return {
+    sp: dog ? 'dog' : 'cat',
+    ears: one(l.ears, lkIds(dog ? PET.dogEars : PET.catEars), dog ? 'floppy' : 'pointy'),
+    fur: one(l.fur, PET.furs, PET.furs[dog ? 3 : 9]),
+    mark: one(l.mark, lkIds(dog ? PET.dogMarks : PET.catMarks), 'none'),
+    fur2: one(l.fur2, PET.furs, PET.furs[6]),
+    eye: one(l.eye, dog ? PET.dogEyes : PET.catEyes, (dog ? PET.dogEyes : PET.catEyes)[0]),
+    nose: one(l.nose, PET.noses, PET.noses[dog ? 0 : 1]),
+    collar: one(l.collar, PET.collars, PET.collars[1]),
+    size: one(l.size, lkIds(PET.sizes), 'medium'),
+    extra: one(l.extra, lkIds(PET.extras), 'none')
+  };
+}
+function petRandom(sp) {
+  const dog = sp === 'dog';
+  return petClean({ sp, ears: lkPick(lkIds(dog ? PET.dogEars : PET.catEars)), fur: lkPick(PET.furs), mark: lkPick(lkIds(dog ? PET.dogMarks : PET.catMarks)), fur2: lkPick(PET.furs),
+    eye: lkPick(dog ? PET.dogEyes : PET.catEyes), nose: dog ? (Math.random() < .8 ? PET.noses[0] : lkPick(PET.noses)) : lkPick(PET.noses), collar: lkPick(PET.collars), size: lkPick(lkIds(PET.sizes)),
+    extra: Math.random() < .5 ? 'none' : lkPick(['santa', 'elf', 'antlers', 'sweater', 'bandana', 'bow']) });
+}
+const petLight = c => c === '#ffffff' ? '#f1ece4' : lkShade(c, .55);
+function petEars(l, front) {
+  const f = l.fur, s = lkS(f), inner = l.mark === 'points' ? lkShade(l.fur, -.45) : '#f6a7b8', dk = l.mark === 'points' ? lkShade(f, -.45) : f, sd = lkS(dk);
+  if (l.sp === 'dog') {
+    if (front) {
+      if (l.ears === 'floppy') return `<path d="M34 32Q22 34 22 52Q22 66 30 68Q36 60 38 44Z" ${sd}/><path d="M86 32Q98 34 98 52Q98 66 90 68Q84 60 82 44Z" ${sd}/>`;
+      if (l.ears === 'long') return `<path d="M35 32Q20 36 20 62Q20 82 30 84Q38 70 38 46Z" ${sd}/><path d="M85 32Q100 36 100 62Q100 82 90 84Q82 70 82 46Z" ${sd}/>`;
+      if (l.ears === 'folded') return `<path d="M36 30L30 14L50 24Q44 32 36 30Z" ${sd}/><path d="M84 30L90 14L70 24Q76 32 84 30Z" ${sd}/>`;
+      return '';
+    }
+    if (l.ears === 'pointy') return `<path d="M34 36L30 8L54 26Z" ${sd}/><path d="M37 30L35 15L48 25Z" fill="${inner}"/><path d="M86 36L90 8L66 26Z" ${sd}/><path d="M83 30L85 15L72 25Z" fill="${inner}"/>`;
+    return '';
+  }
+  if (front) return '';
+  switch (l.ears) {
+    case 'folded': return `<path d="M36 34Q34 22 46 24Q44 32 36 34Z" ${sd}/><path d="M84 34Q86 22 74 24Q76 32 84 34Z" ${sd}/>`;
+    case 'round': return `<path d="M34 38Q30 18 50 26Z" ${sd}/><path d="M86 38Q90 18 70 26Z" ${sd}/>`;
+    case 'tufted': return `<path d="M33 38L28 4L54 26Z" ${sd}/><path d="M36 31L33 12L48 25Z" fill="${inner}"/><path d="M28 4L27 -2M28 4L31 -1" stroke="${LK_INK}" stroke-width="1.8" stroke-linecap="round"/><path d="M87 38L92 4L66 26Z" ${sd}/><path d="M84 31L87 12L72 25Z" fill="${inner}"/><path d="M92 4L93 -2M92 4L89 -1" stroke="${LK_INK}" stroke-width="1.8" stroke-linecap="round"/>`;
+  }
+  return `<path d="M34 38L31 10L54 26Z" ${sd}/><path d="M37 31L35 16L48 25Z" fill="${inner}"/><path d="M86 38L89 10L66 26Z" ${sd}/><path d="M83 31L85 16L72 25Z" fill="${inner}"/>`;
+}
+function petFace(l) {
+  const dog = l.sp === 'dog', f = l.fur, f2 = l.fur2, light = petLight(f);
+  let o = `<ellipse cx="60" cy="50" rx="30" ry="${dog ? 27 : 26}" ${lkS(f)}/>`;
+  const cid = 'ph' + (++LK_PID), clip = `clip-path="url(#${cid})"`;
+  let marks = '';
+  if (l.mark === 'spots') marks = `<circle cx="76" cy="38" r="6" fill="${f2}"/><circle cx="40" cy="64" r="4" fill="${f2}"/><circle cx="46" cy="32" r="3" fill="${f2}"/>`;
+  if (l.mark === 'patch') marks = `<ellipse cx="47" cy="48" rx="11" ry="10" fill="${f2}"/>`;
+  if (l.mark === 'blaze') marks = `<path d="M54 24Q60 20 66 24L66 46L54 46Z" fill="#fff"/>`;
+  if (l.mark === 'tabby') marks = `<path d="M52 26L54 34M60 24V34M68 26L66 34M32 48L40 50M32 56L40 56M88 48L80 50M88 56L80 56" stroke="${lkShade(f, -.4)}" stroke-width="3" stroke-linecap="round"/>`;
+  if (l.mark === 'tuxedo') marks = `<path d="M30 58Q44 52 60 54Q76 52 90 58L90 80L30 80Z" fill="#fff"/>`;
+  if (l.mark === 'calico') marks = `<path d="M30 30Q40 22 52 26Q50 40 36 44Q30 40 30 30Z" fill="#e07b39"/><path d="M90 32Q84 22 72 24Q72 36 86 40Z" fill="#2a2220"/>`;
+  if (l.mark === 'points') marks = `<ellipse cx="60" cy="58" rx="16" ry="14" fill="${lkShade(f, -.45)}" opacity=".85"/>`;
+  if (marks) o += `<defs><clipPath id="${cid}"><ellipse cx="60" cy="50" rx="30" ry="${dog ? 27 : 26}"/></clipPath></defs><g ${clip}>${marks}</g><ellipse cx="60" cy="50" rx="30" ry="${dog ? 27 : 26}" fill="none" stroke="${LK_INK}" stroke-width="2.4"/>`;
+  // eyes
+  for (const [x, i] of [[47, 0], [73, 1]]) {
+    const ec = l.eye === 'odd' ? (i ? '#4aa3f0' : '#f2c12e') : l.eye;
+    if (dog) o += `<ellipse cx="${x}" cy="49" rx="5.5" ry="6.2" fill="${LK_INK}"/><circle cx="${x}" cy="50" r="3.4" fill="${ec}"/><circle cx="${x}" cy="50.5" r="1.8" fill="${LK_INK}"/><circle cx="${x + 1.6}" cy="47" r="1.5" fill="#fff"/>`;
+    else o += `<path d="M${x - 7} 49Q${x} 40 ${x + 7} 49Q${x} 57 ${x - 7} 49Z" fill="${ec}" stroke="${LK_INK}" stroke-width="2"/><path d="M${x} 44V54" stroke="${LK_INK}" stroke-width="2.6" stroke-linecap="round"/><circle cx="${x + 2.4}" cy="47" r="1.2" fill="#fff"/>`;
+  }
+  if (dog) {
+    o += `<ellipse cx="60" cy="63" rx="15" ry="11" fill="${l.mark === 'blaze' ? '#fff' : light}" stroke="${LK_INK}" stroke-width="2.2"/>`;
+    o += `<ellipse cx="60" cy="58" rx="6.5" ry="4.6" fill="${l.nose}" stroke="${LK_INK}" stroke-width="1.8"/><circle cx="58" cy="57" r="1.3" fill="#fff" opacity=".6"/>`;
+    o += `<path d="M60 62.5V66M52 66Q56 70 60 66Q64 70 68 66" fill="none" stroke="${LK_INK}" stroke-width="2" stroke-linecap="round"/><path d="M57 68.5Q60 75 63 68.5" fill="#ff7b9c" stroke="${LK_INK}" stroke-width="1.6"/>`;
+  } else {
+    o += `<path d="M56.5 58H63.5L60 62Z" fill="${l.nose}" stroke="${LK_INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M60 62Q57 66 54 64M60 62Q63 66 66 64" fill="none" stroke="${LK_INK}" stroke-width="1.8" stroke-linecap="round"/>`;
+    o += `<path d="M46 60L30 57M46 63L30 64M74 60L90 57M74 63L90 64" stroke="${LK_INK}" stroke-width="1.3" stroke-linecap="round" opacity=".7"/>`;
+  }
+  o += `<ellipse cx="40" cy="60" rx="4" ry="2.4" fill="#ff7b9c" opacity=".35"/><ellipse cx="80" cy="60" rx="4" ry="2.4" fill="#ff7b9c" opacity=".35"/>`;
+  return o;
+}
+/* sitting body; returns the y where it touches the ground */
+function petBody(l) {
+  const dog = l.sp === 'dog', f = l.fur, sz = { small: [19, 22], medium: [23, 27], big: [27, 32] }[l.size], [rx, ry] = sz, cy = 70 + ry, bot = 70 + 2 * ry;
+  const sweater = l.extra === 'sweater', bc = sweater ? '#d92b2b' : f;
+  let o = '';
+  // tail behind
+  o += dog ? `<path d="M${60 + rx - 4} ${bot - 10}Q${60 + rx + 18} ${bot - 18} ${60 + rx + 14} ${bot - 34}" fill="none" stroke="${LK_INK}" stroke-width="9" stroke-linecap="round"/><path d="M${60 + rx - 4} ${bot - 10}Q${60 + rx + 18} ${bot - 18} ${60 + rx + 14} ${bot - 34}" fill="none" stroke="${f}" stroke-width="5" stroke-linecap="round"/>`
+    : `<path d="M${60 + rx - 6} ${bot - 6}Q${60 + rx + 26} ${bot - 4} ${60 + rx + 16} ${bot - 40}Q${60 + rx + 12} ${bot - 52} ${60 + rx + 20} ${bot - 56}" fill="none" stroke="${LK_INK}" stroke-width="9" stroke-linecap="round"/><path d="M${60 + rx - 6} ${bot - 6}Q${60 + rx + 26} ${bot - 4} ${60 + rx + 16} ${bot - 40}Q${60 + rx + 12} ${bot - 52} ${60 + rx + 20} ${bot - 56}" fill="none" stroke="${l.mark === 'points' ? lkShade(f, -.45) : f}" stroke-width="5" stroke-linecap="round"/>`;
+  o += `<ellipse cx="60" cy="${cy}" rx="${rx}" ry="${ry}" ${lkS(bc)}/>`;
+  if (!sweater) o += `<ellipse cx="60" cy="${cy + 2}" rx="${rx * .5}" ry="${ry * .62}" fill="${l.mark === 'tuxedo' || l.mark === 'blaze' ? '#fff' : petLight(f)}"/>`;
+  else o += `<path d="M${60 - rx + 3} ${cy - 6}L${60 - rx + 8} ${cy - 1}L${60 - rx + 13} ${cy - 6}L${60 - rx + 18} ${cy - 1}L${60 - rx + 23} ${cy - 6}L${60 - rx + 28} ${cy - 1}L${60 - rx + 33} ${cy - 6}L${60 - rx + 38} ${cy - 1}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M60 ${cy + 2}L66 ${cy + 12}H54Z" fill="#2fa84f" stroke="${LK_INK}" stroke-width="1.4" stroke-linejoin="round"/>`;
+  if (l.mark === 'spots' && !sweater) o += `<circle cx="${60 - rx * .55}" cy="${cy - 4}" r="4" fill="${l.fur2}"/><circle cx="${60 + rx * .5}" cy="${cy + 6}" r="5" fill="${l.fur2}"/>`;
+  // front legs and paws
+  for (const x of [50, 70]) o += `<rect x="${x - 6}" y="${cy}" width="12" height="${bot - cy}" rx="6" ${lkS(sweater ? (dog ? f : f) : f)}/><ellipse cx="${x}" cy="${bot - 1}" rx="8" ry="4.5" ${lkS(l.mark === 'tuxedo' || l.mark === 'points' ? (l.mark === 'points' ? lkShade(f, -.45) : '#fff') : f)}/>`;
+  return { o, bot };
+}
+function petNeck(l) {
+  let o = '';
+  if (l.collar !== 'none' && l.extra !== 'bandana') o += `<path d="M38 71Q60 80 82 71" fill="none" stroke="${LK_INK}" stroke-width="7.5" stroke-linecap="round"/><path d="M38 71Q60 80 82 71" fill="none" stroke="${l.collar}" stroke-width="4.2" stroke-linecap="round"/>` +
+    (l.sp === 'dog' ? `<circle cx="60" cy="81" r="4.5" ${lkS('#ffd23f')}/>` : `<circle cx="60" cy="81" r="4.5" ${lkS('#ffd23f')}/><path d="M57 81H63" stroke="${LK_INK}" stroke-width="1.4"/>`);
+  if (l.extra === 'bandana') o += `<path d="M38 70Q60 78 82 70L60 94Z" ${lkS('#d92b2b')}/><circle cx="54" cy="78" r="1.4" fill="#fff"/><circle cx="64" cy="80" r="1.4" fill="#fff"/><circle cx="60" cy="86" r="1.4" fill="#fff"/>`;
+  return o;
+}
+function petHat(l) {
+  if (['santa', 'elf', 'antlers', 'bow'].includes(l.extra)) return lkExtra({ extra: l.extra, topC: '#e53935' });
+  return '';
+}
+function petSVG(l, kind, bg) {
+  const b = petBody(l), head = petEars(l, false) + petFace(l) + petEars(l, true) + petNeck(l) + petHat(l);
+  if (kind === 'body') {
+    const dy = 196 - b.bot - 3;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -6 120 206" class="lkbody" aria-hidden="true"><ellipse cx="60" cy="196" rx="34" ry="3.5" fill="${LK_INK}" opacity=".12"/><g transform="translate(0 ${dy})">${b.o}${head}</g></svg>`;
+  }
+  const id = 'lkp' + (LK_CACHE.size + 1);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 4 84 84" class="lkhead" aria-hidden="true"><defs><clipPath id="${id}"><circle cx="60" cy="46" r="42"/></clipPath></defs><circle cx="60" cy="46" r="42" fill="${bg || '#fff6e0'}"/><g clip-path="url(#${id})">${b.o}${head}</g></svg>`;
+}

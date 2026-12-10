@@ -431,6 +431,26 @@ async function run(width) {
   await J.click('[data-act=close]');
   await kid.ctx.close();
 
+  // ===== t16: dog and cat looks =====
+  await J.click('[data-tab=people]');
+  await J.click('[data-act=newperson]'); await J.fill('#pName', 'Rex');
+  await J.click('[data-act=lkopen]'); await J.waitForSelector('.lkstage');
+  await J.click('[data-act=lkset][data-k=sp][data-id=dog]');
+  ok(await J.locator('.lktile[data-k=ears]').count() === 4 && await J.isVisible('.lktile[data-k=mark]:has-text("Eye patch")'), 'dog options: ears and markings');
+  ok(!(await J.isVisible('text=Hair style')), 'no hair styles for a dog');
+  await J.click('[data-act=lkset][data-k=ears][data-id=floppy]');
+  await J.click('[data-act=lkset][data-k=extra][data-id=bandana]');
+  await J.click('[data-act=lkrand]');
+  ok(await J.isVisible('.lktile[data-k=ears]'), 'Random keeps it a dog');
+  await J.click('[data-act=lkset][data-k=sp][data-id=cat]');
+  ok(await J.isVisible('.lktile[data-k=mark]:has-text("Tabby")') && await J.isVisible('.lktile[data-k=ears]:has-text("Tufted")'), 'cat options: tabby, tufted ears');
+  await J.screenshot({ path: path.join(shots, `look-cat-${width}.png`) });
+  await J.click('[data-act=lkset][data-k=sp][data-id=dog]');
+  await J.click('[data-act=lksave]'); await J.click('[data-act=psave]');
+  await J.waitForSelector('.person:has-text("Rex") .av.avl svg');
+  ok(await J.evaluate(() => Object.values(window.__presentpulse.S.people).find(p => p.name === 'Rex').look.sp === 'dog'), 'Rex saved as a dog');
+  await J.screenshot({ path: path.join(shots, `pets-${width}.png`) });
+
   // settings: version, update check
   await J.click('[data-tab=settings]');
   ok((await J.textContent('#ver')).trim() === JSON.parse(fs.readFileSync(path.join(here, '../claude/app-source/version.json'), 'utf8')).build, 'version shown matches build');
