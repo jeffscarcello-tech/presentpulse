@@ -48,6 +48,7 @@ for (const width of [375, 390]) {
   const look = async (label) => { await p.waitForTimeout(260); const r = await p.evaluate(CHECK); checks++; if (r.length) { fails++; console.log(`  FAIL [${width}] ${label}:\n   ` + r.join('\n   ')); } };
   const close = () => p.evaluate(() => window.__presentpulse.closeSheet());
   for (const t of ['gifts', 'wishes', 'people', 'later', 'settings']) { await p.click(`[data-tab=${t}]`); await p.waitForTimeout(150); await look('tab ' + t); }
+  await p.click('[data-tab=people]'); await p.click('[data-act=reorder]'); await look('people reorder'); await p.screenshot({ path: '/tmp/lk/reorder.png' }).catch(() => {}); await p.click('[data-act=reorder]');
   await p.click('[data-tab=gifts]'); await p.click('.chip:has-text("Emily")').catch(() => {}); await look('gifts filtered Emily');
   await p.click('.chip:has-text("Everyone")').catch(() => {});
   await p.click('#fab'); await look('add gift'); await p.click('[data-act=emore]'); await look('add gift more');

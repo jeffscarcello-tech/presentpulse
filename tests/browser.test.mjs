@@ -347,6 +347,25 @@ async function run(width) {
   ok(await J.evaluate(() => document.querySelector('#sheetBody .form').scrollTop === 0), 'a new form still starts at the top');
   await J.click('[data-act=close]');
 
+  // ===== t12: reorder people =====
+  await J.click('[data-tab=people]');
+  const namesJ = () => J.$$eval('.list .person .gname', els => els.map(e => e.childNodes[0].textContent.trim()));
+  const before2 = await namesJ();
+  await J.click('[data-act=reorder]');
+  await J.click(`[data-act=pmove][data-dir="1"] >> nth=0`);
+  const after2 = await namesJ();
+  ok(after2[0] === before2[1] && after2[1] === before2[0], 'moving the first person down swaps them: ' + after2.slice(0, 2).join(','));
+  await J.click('[data-act=reorder]');
+  ok(!(await J.isVisible('[data-act=pmove]')), 'Done leaves reorder mode');
+  await J.click('[data-tab=gifts]');
+  const chipNames = await J.$$eval('[data-act=fperson][data-id]:not([data-id=""])', els => els.map(e => e.textContent.trim()));
+  ok(chipNames[0] === after2[0], 'gift page chips follow the new order');
+  await syncNow(J); await syncNow(L);
+  await L.click('[data-tab=people]');
+  await L.waitForFunction(n => document.querySelector('.list .person .gname') && document.querySelector('.list .person .gname').childNodes[0].textContent.trim() === n, after2[0], { timeout: 8000 })
+    .then(() => ok(true, 'new order syncs to the other phone'), () => ok(false, 'new order syncs to the other phone'));
+  await L.click('[data-tab=gifts]');
+
   // settings: version, update check
   await J.click('[data-tab=settings]');
   ok((await J.textContent('#ver')).trim() === JSON.parse(fs.readFileSync(path.join(here, '../claude/app-source/version.json'), 'utf8')).build, 'version shown matches build');

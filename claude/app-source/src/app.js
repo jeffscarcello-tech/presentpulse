@@ -20,7 +20,8 @@ try { const t = JSON.parse(localStorage.getItem(LS) || 'null'); if (t) S = Objec
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('Phone storage is full'); } };
 const myPerson = () => { const m = S.members.find(x => x.id === S.me); return m ? m.person : ''; };
 const memberName = id => { const m = S.members.find(x => x.id === id); return m ? m.name : 'Someone'; };
-const people = () => Object.values(S.people).filter(p => !p.deleted).sort((a, b) => (b.id === myPerson()) - (a.id === myPerson()) || (!!b.member || !!b.app) - (!!a.member || !!a.app) || a.name.localeCompare(b.name));
+const ordOf = p => (typeof p.order === 'number' && isFinite(p.order) ? p.order : 1e9);
+const people = () => Object.values(S.people).filter(p => !p.deleted).sort((a, b) => ordOf(a) - ordOf(b) || (b.id === myPerson()) - (a.id === myPerson()) || (!!b.member || !!b.app) - (!!a.member || !!a.app) || a.name.localeCompare(b.name));
 const personName = id => (S.people[id] && !S.people[id].deleted) ? S.people[id].name : 'Someone';
 const gifts = () => Object.values(S.gifts).filter(g => !g.deleted && !g.gone);
 const appPerson = p => p && (p.member || p.app);
@@ -222,7 +223,8 @@ function render() {
   $('#xmas').textContent = xmasLine();
   setNet(net);
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.ui.tab));
-  $('#fab').hidden = S.ui.tab === 'settings';
+  if (S.ui.tab !== 'people' && S.ui.reorder) S.ui.reorder = false;
+  $('#fab').hidden = S.ui.tab === 'settings' || !!S.ui.reorder;
   const v = { gifts: giftsView, wishes: wishesView, people: peopleView, later: laterView, settings: settingsView }[S.ui.tab] || giftsView;
   $('#app').innerHTML = v();
   hydratePhotos($('#app'));
@@ -340,8 +342,11 @@ function emptyGifts() {
 function peopleView() {
   const y = S.ui.year, T = totals(y), ps = people();
   return `<div class="sum"><div><b>${money(T.spent)}</b><span>spent in ${y}</span></div><div><b>${money(T.planned)}</b><span>planned total</span></div><div><b>${T.n}</b><span>gifts</span></div></div>
-  <p class="muted small pad">A gift for several people is split evenly between them.</p>
-  <div class="list">${ps.map(p => {
+  <div class="ptools"><p class="muted small pad">${S.ui.reorder ? 'Tap the arrows to move people up or down. Everyone sees the same order.' : 'A gift for several people is split evenly between them.'}</p>
+  ${ps.length > 1 ? `<button class="btn small ${S.ui.reorder ? 'green' : 'ghost'}" data-act="reorder">${S.ui.reorder ? '✓ Done' : '↕ Reorder'}</button>` : ''}</div>
+  <div class="list">${ps.map((p, i) => {
+    if (S.ui.reorder) return `<div class="person reord">${avatar(p, 44)}<div class="gmain"><div class="gname">${esc(p.name)}</div></div>
+      <button class="icon mv" data-act="pmove" data-id="${p.id}" data-dir="-1" aria-label="Move ${esc(p.name)} up" ${i === 0 ? 'disabled' : ''}>▲</button><button class="icon mv" data-act="pmove" data-id="${p.id}" data-dir="1" aria-label="Move ${esc(p.name)} down" ${i === ps.length - 1 ? 'disabled' : ''}>▼</button></div>`;
     const t = T.by[p.id] || { spent: 0, planned: 0, n: 0 }, pct = t.planned ? Math.round(100 * t.spent / t.planned) : 0;
     return `<div class="person" data-act="fpersonGo" data-id="${p.id}">${avatar(p, 44)}
       <div class="gmain"><div class="gname">${esc(p.name)}${p.id === myPerson() ? ' <span class="muted small">(you)</span>' : ''}</div>
@@ -920,6 +925,14 @@ document.addEventListener('click', async ev => {
     case 'rcal': return openCal(calUrl(false, S.gifts[id], 'return'));
     case 'addgift': return editGift(null);
     case 'addwish': return editWish(null);
+    case 'reorder': S.ui.reorder = !S.ui.reorder; save(); render(); return;
+    case 'pmove': {
+      const ps = people(), i = ps.findIndex(p => p.id === id), j = i + Number(el.dataset.dir);
+      if (i < 0 || j < 0 || j >= ps.length) return;
+      [ps[i], ps[j]] = [ps[j], ps[i]];
+      ps.forEach((p, k) => { if (p.order !== k) change('person', Object.assign({}, p, { order: k })); });
+      render(); return;
+    }
     case 'addlater': return editGift(null, { later: true });
     case 'wfilter': S.ui.wperson = id; save(); render(); return;
     case 'wopen': if (ev.target.closest('[data-act=wmove],[data-act=link]')) return; return editWish(id);
