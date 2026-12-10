@@ -222,3 +222,4 @@ input,select,textarea{font-size:max(16px,1em)}
 .list .gsub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .gift>.btn,.gift .gside .btn{white-space:nowrap}
 .addidea{margin:0 0 10px}
+.pshare{font-size:.74rem;color:var(--muted);font-weight:600;white-space:nowrap;text-align:right;margin-top:-2px}

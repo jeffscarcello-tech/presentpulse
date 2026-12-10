@@ -273,9 +273,17 @@ function giftCard(g) {
     <div class="gmain"><div class="gname">${g.type !== 'xmas' ? `<span title="${t.n}">${t.e}</span> ` : ''}${esc(g.name || 'Gift')}</div>
       <div class="gsub"><span class="favs">${(g.for || []).slice(0, 4).map(id => avatar(S.people[id], 18)).join('')}</span>for ${esc(forTxt)}${g.store ? ' · ' + esc(g.store) : ''}</div>
       ${secret || rem ? `<div class="gtags">${secret}${rem}</div>` : ''}</div>
-    <div class="gright">${g.fake ? '' : `<div class="price">${g.cost ? money(g.cost) : ''}</div>`}
+    <div class="gright">${g.fake ? '' : priceHtml(g)}
       ${g.fake ? '' : `<button class="st ${g.status}" data-act="cycle" data-id="${g.id}">${STATUS[g.status] ? STATUS[g.status].s : 'To buy'}</button>`}</div>
   </div>`;
+}
+/* a gift for several people: on one person's list show their share, otherwise the full price with the share under it */
+function priceHtml(g) {
+  const c = Number(g.cost) || 0, n = (g.for || []).length;
+  if (!c) return '<div class="price"></div>';
+  if (n > 1 && S.ui.tab === 'gifts' && S.ui.person && g.for.includes(S.ui.person)) return `<div class="price">${money(c / n)}</div><div class="pshare">of ${money(c)} ÷ ${n}</div>`;
+  if (n > 1) return `<div class="price">${money(c)}</div><div class="pshare">${money(c / n)} each</div>`;
+  return `<div class="price">${money(c)}</div>`;
 }
 function fmtDate(d) { try { return new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return d; } }
 

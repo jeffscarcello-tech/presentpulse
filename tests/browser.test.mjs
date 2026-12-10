@@ -323,6 +323,17 @@ async function run(width) {
   ok((await J.textContent('.sh-head h2')).includes('later'), '+ on Later tab also adds an idea for later');
   await J.click('[data-act=close]');
 
+  // ===== t10: shared gift shows each person's share =====
+  await J.evaluate(() => { const A = window.__presentpulse, ids = Object.values(A.S.people).filter(p => !p.deleted).slice(0, 3).map(p => p.id);
+    A.change('gift', { id: 'gshoes', name: 'Running shoes', for: ids, cost: 180, status: 'list', type: 'xmas', year: Number(A.S.ui.year), photos: [], receipt: [], later: false, by: A.S.me, updated: Date.now() }); A.render(); });
+  await J.click('[data-tab=gifts]');
+  ok((await J.innerText('.gift:has-text("Running shoes") .gright')).includes('$60 each'), 'shared gift shows $60 each on Everyone');
+  const firstId = await J.evaluate(() => window.__presentpulse.S.gifts.gshoes.for[0]);
+  await J.click(`[data-act=fperson][data-id="${firstId}"]`);
+  ok((await J.textContent('.gift:has-text("Running shoes") .price')).trim() === '$60', 'one person sees their $60 share');
+  ok((await J.innerText('.gift:has-text("Running shoes") .pshare')).includes('of $180'), 'and the full price under it');
+  await J.click('[data-act=fperson][data-id=""]');
+
   // settings: version, update check
   await J.click('[data-tab=settings]');
   ok((await J.textContent('#ver')).trim() === JSON.parse(fs.readFileSync(path.join(here, '../claude/app-source/version.json'), 'utf8')).build, 'version shown matches build');
