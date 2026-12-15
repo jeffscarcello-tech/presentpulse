@@ -1,6 +1,7 @@
-// Search test: typing in the gift search must not move the page or the box (Jeff 2026-12-15: "screen moves until I can't see what I type").
-// Checks at 390 and 1280 px: the same box stays focused, keeps every letter, stays at the same spot on screen,
-// and a background redraw (sync) while typing does not drop the box or the keyboard.
+// Search test: typing in the gift search must not move anything (Jeff 2026-12-15: "screen moves until I can't see what I type").
+// Since t21 search has its own full-height screen: typing changes only the results inside it, never the page under it.
+// Checks at 390 and 1280 px, long and short lists: same box keeps focus and every letter, box and page do not move,
+// the page height does not change, a background redraw (sync) changes nothing, results are right, Show on my list and clear work.
 // node tests/search.test.mjs
 import { createRequire } from 'module';
 import { start } from './devserver.mjs';
@@ -9,45 +10,43 @@ let checks = 0, fails = 0;
 const ok = (c, m) => { checks++; if (!c) { fails++; console.log('  FAIL', m); } };
 const s = await start(); const b = await chromium.launch();
 for (const [width, height, N] of [[390, 760, 30], [1280, 800, 30], [390, 760, 3]]) {
-  const p = await b.newPage({ viewport: { width, height } });
+  const T = `[${width} px, ${N} gifts]`;
+  const p = await b.newPage({ viewport: { width, height }, hasTouch: width < 700 });
   p.on('pageerror', e => { fails++; console.log('  FAIL page error', e.message); });
   await p.goto(s.base + '/'); await p.fill('#wName', 'Jeff'); await p.click('text=Start our gift list'); await p.waitForSelector('#nav:not([hidden])');
   await p.evaluate((N) => { const A = window.__presentpulse, y = new Date().getFullYear(), now = Date.now();
     A.change('person', { id: 'pl', name: 'Leslie', app: false });
-    for (let i = 0; i < N; i++) A.change('gift', { id: 'g' + i, name: (i % 5 ? "Sweater " : "Lego set ") + i, for: ['pl'], cost: 10 + i, status: 'bought', type: 'xmas', year: y, photos: [], later: false, by: A.S.me, created: now - i, updated: now });
+    for (let i = 0; i < N; i++) A.change('gift', { id: 'g' + i, name: (i % 5 ? 'Sweater ' : 'Lego set ') + i, for: ['pl'], cost: 10 + i, status: 'bought', type: 'xmas', year: y, photos: [], later: false, by: A.S.me, created: now - i, updated: now });
     A.render(); }, N);
-  // put the search box near the top of the screen, as you would after scrolling
-  await p.evaluate(() => { const q = document.querySelector('#q'); scrollTo(0, scrollY + q.getBoundingClientRect().top - 120); });
-  await p.click('#q');
-  const box = () => p.evaluate(() => { const q = document.querySelector('#q'); return { top: Math.round(q.getBoundingClientRect().top), focus: document.activeElement === q, v: q.value, mark: q.dataset.mark || '' }; });
-  await p.evaluate(() => document.querySelector('#q').dataset.mark = 'same');
-  await p.waitForTimeout(800);
-  const start0 = await box(), want = await p.evaluate(() => document.querySelector('#top').offsetHeight + 8);
-  ok(Math.abs(start0.top - want) <= 2, `[${width}] box went just under the top bar on tap (top ${start0.top}, want ${want})`);
+  await p.evaluate(() => { const q = document.querySelector('#qbtn'); scrollTo(0, scrollY + q.getBoundingClientRect().top - 200); });
+  await p.waitForTimeout(300);   // the welcome toast
+  await p.click('#qbtn'); await p.waitForSelector('#sq'); await p.waitForTimeout(100);
+  const st = () => p.evaluate(() => { const q = document.querySelector('#sq'); return { top: Math.round(q.getBoundingClientRect().top), focus: document.activeElement === q, v: q.value, mark: q.dataset.mark || '', y: Math.round(scrollY), h: document.documentElement.scrollHeight, app: document.querySelector('#app').innerHTML.length }; });
+  await p.evaluate(() => document.querySelector('#sq').dataset.mark = 'same');
+  const a = await st();
+  ok(a.focus, `${T} search box has the keyboard (focus) as soon as it opens`);
+  ok(a.top < height * 0.25, `${T} search box is near the top of the screen, away from the keyboard (top ${a.top})`);
   let moved = 0;
-  for (const ch of 'lego') { await p.keyboard.type(ch, { delay: 30 }); await p.waitForTimeout(450); const r = await box(); if (Math.abs(r.top - start0.top) > 2) moved++; }
-  let r = await box();
-  ok(r.v === 'lego', `[${width}] typed value is "${r.v}"`);
-  ok(r.focus, `[${width}] box still focused`);
-  ok(r.mark === 'same', `[${width}] box was not rebuilt while typing`);
-  ok(moved === 0, `[${width}] box moved on ${moved} of 4 letters (start top ${start0.top}, now ${r.top})`);
-  ok(await p.locator('#glist .gift').count() === Math.ceil(N / 5), `[${width}] Lego results`);
-  // background redraw while typing (sync every 10 s) keeps the box and the letters
-  await p.evaluate(() => window.__presentpulse.render());
-  r = await box(); ok(r.focus && r.mark === 'same' && Math.abs(r.top - start0.top) <= 2, `[${width}] background redraw kept the box in place`);
-  await p.keyboard.type(' 1'); await p.waitForTimeout(450); r = await box(); ok(r.v === 'lego 1' && Math.abs(r.top - start0.top) <= 1, `[${width}] more typing after redraw ("${r.v}", top ${r.top})`);
-  // iPhone-like jump: something scrolls the page on a letter; the box must come back under the bar
-  await p.evaluate(() => document.addEventListener('input', () => scrollBy(0, -250), { once: true }));
-  await p.keyboard.type('x'); await p.waitForTimeout(500); r = await box();
-  ok(Math.abs(r.top - start0.top) <= 2, `[${width}] box put back after a jump (top ${r.top})`);
-  await p.keyboard.press('Backspace'); await p.waitForTimeout(450);
-  // backspace everything: all gifts come back, box still there
-  for (let i = 0; i < 6; i++) await p.keyboard.press('Backspace');
-  await p.waitForTimeout(450); r = await box(); ok(r.v === '' && r.focus && Math.abs(r.top - start0.top) <= 2, `[${width}] cleared, box in place`);
-  ok(await p.locator('#glist .gift').count() === N, `[${width}] all back`);
-  await p.screenshot({ path: `/tmp/search-${width}.png` }).catch(() => {});
-  // leaving the box: a normal redraw works again
-  await p.click('[data-tab=people]'); await p.click('[data-tab=gifts]'); ok(await p.locator('#q').count() === 1, `[${width}] gifts tab draws normally after`);
+  for (const ch of 'lego') { await p.keyboard.type(ch, { delay: 30 }); await p.waitForTimeout(80); const r = await st(); if (r.top !== a.top || r.y !== a.y || r.h !== a.h || r.app !== a.app) { moved++; if (moved === 1) console.log("   moved", JSON.stringify(a), JSON.stringify(r)); } }
+  let r = await st();
+  ok(r.v === 'lego' && r.focus && r.mark === 'same', `${T} same box, focused, typed "${r.v}"`);
+  ok(moved === 0, `${T} nothing moved while typing (box, page scroll, page height, page under it) (moved on ${moved} of 4 letters)`);
+  ok(await p.locator('#sres .gift').count() === Math.ceil(N / 5), `${T} Lego results`);
+  await p.evaluate(() => window.__presentpulse.render());   // sync while typing
+  r = await st(); ok(r.focus && r.mark === 'same' && r.top === a.top && r.v === 'lego', `${T} background redraw kept the box, the letters and the spot`);
+  await p.keyboard.type('zz'); ok(await p.locator('#sres .empty').count() === 1, `${T} Nothing matches`);
+  for (let i = 0; i < 2; i++) await p.keyboard.press('Backspace');
+  await p.click('#sheet [data-act=qdone] >> text=Show on my list');
+  ok(await p.locator('#sq').count() === 0, `${T} search screen closed`);
+  ok(await p.locator('#glist .gift').count() === Math.ceil(N / 5), `${T} my list shows only the matches`);
+  ok((await p.textContent('#qbtn')).includes('lego'), `${T} the box on the list shows the search`);
+  await p.screenshot({ path: `/tmp/search-${width}-${N}.png` }).catch(() => {});
+  await p.click('[data-act=qclear]'); ok(await p.locator('#glist .gift').count() === N, `${T} ✕ clears it, all ${N} back`);
+  // tap a result: opens that gift, the list under it is already filtered
+  await p.click('#qbtn'); await p.keyboard.type('sweater 1'); await p.click('#sres .gift >> nth=0');
+  ok(await p.locator('#sheet.on #sq').count() === 0 && await p.locator('#sheet.on').count() === 1, `${T} tapping a result opens the gift`);
+  await p.evaluate(() => window.__presentpulse.closeSheet());
+  ok(await p.locator('#glist .gift').count() >= 1 && (await p.textContent('#qbtn')).includes('sweater 1'), `${T} list filtered after closing the gift`);
   await p.close();
 }
 await b.close(); await s.stop?.();

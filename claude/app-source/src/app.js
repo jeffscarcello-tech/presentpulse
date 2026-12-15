@@ -227,16 +227,10 @@ function render() {
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.ui.tab));
   if (S.ui.tab !== 'people' && S.ui.reorder) S.ui.reorder = false;
   $('#fab').hidden = S.ui.tab === 'settings' || !!S.ui.reorder;
-  /* typing in the gift search: keep the search box itself (and the keyboard) where it is, redraw only what is above and below it */
-  const qa = document.activeElement;
-  if (S.ui.tab === 'gifts' && qa && qa.id === 'q' && $('#gtop') && $('#glist')) {
-    const P = giftsParts();
-    $('#gtop').innerHTML = P.top; $('#glist').innerHTML = P.list;
-    hydratePhotos($('#glist')); fitTop(); return;
-  }
   const v = { gifts: giftsView, wishes: wishesView, people: peopleView, later: laterView, settings: settingsView }[S.ui.tab] || giftsView;
   $('#app').innerHTML = v();
   hydratePhotos($('#app'));
+  const sr = $('#sheet').dataset.key === 'search' && $('#sres'); if (sr) { sr.innerHTML = searchResults(); hydratePhotos(sr); }   // a tap or a sync while searching
   fitTop();
 }
 
@@ -310,10 +304,29 @@ function priceHtml(g) {
 }
 function fmtDate(d) { try { return new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return d; } }
 
+function searchGifts(list, q) {
+  q = String(q || '').trim().toLowerCase();
+  return q ? list.filter(g => [g.name, g.store, g.note, ...(g.for || []).map(personName)].join(' ').toLowerCase().includes(q)) : list;
+}
+/* Gift search has its own full-height screen (like the gift form). Typing there only changes the results inside that screen,
+   so the page under it never changes height and iPhone has no reason to scroll. (t19/t20 kept the box on the page; iPhone
+   still jumped, and forcing the scroll back in t20 made it worse.) Search covers every gift this year, for everyone. */
+function searchSheet() {
+  openSheet(`<div class="sh-head"><button class="icon" data-act="qdone" aria-label="Close">✕</button><h2>Search gifts</h2><span></span></div>
+  <div class="sbar"><input id="sq" class="inp" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Name, person, store or note" value="${esc(S.ui.q)}"></div>
+  <div class="form" id="sres">${searchResults()}</div>
+  <div class="sh-foot"><button class="btn primary big" data-act="qdone">Show on my list</button></div>`, 'full', 'search');
+}
+function searchResults() {
+  const q = S.ui.q.trim();
+  if (!q) return `<p class="muted center pad">Type a gift, a person, a store or a word from a note.</p>`;
+  const L = sortGifts(searchGifts(yearGifts(S.ui.year), q), S.ui.sort || 'new');
+  return L.length ? `<p class="muted small pad">${L.length} gift${L.length === 1 ? '' : 's'} in ${esc(S.ui.year)}</p><div class="list">${L.map(giftCard).join('')}</div>` : `<div class="empty"><div class="big">🔍</div>Nothing matches.</div>`;
+}
 function giftsView() {
   const P = giftsParts();
   return `<div id="gtop">${P.top}</div>
-  <div class="search"><input id="q" class="inp" type="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Search gifts" value="${esc(S.ui.q)}"><label class="sortbox"><span>Sort</span><select id="sort" class="inp" aria-label="Sort gifts">${SORTS.map(([k, n]) => `<option value="${k}" ${(S.ui.sort || 'new') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+  <div class="search"><span class="qwrap"><button id="qbtn" class="inp qbtn${S.ui.q ? ' has' : ''}" data-act="search">🔍 ${S.ui.q ? esc(S.ui.q) : 'Search gifts'}</button>${S.ui.q ? `<button class="qclear" data-act="qclear" aria-label="Clear search">✕</button>` : ''}</span><label class="sortbox"><span>Sort</span><select id="sort" class="inp" aria-label="Sort gifts">${SORTS.map(([k, n]) => `<option value="${k}" ${(S.ui.sort || 'new') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
   <div class="list" id="glist">${P.list}</div>`;
 }
 function giftsParts() {
@@ -321,8 +334,7 @@ function giftsParts() {
   let list = yearGifts(y);
   if (S.ui.person) list = list.filter(g => (g.for || []).includes(S.ui.person));
   if (S.ui.status !== 'all') list = list.filter(g => g.status === S.ui.status);
-  const q = S.ui.q.trim().toLowerCase();
-  if (q) list = list.filter(g => [g.name, g.store, g.note, ...(g.for || []).map(personName)].join(' ').toLowerCase().includes(q));
+  list = searchGifts(list, S.ui.q);
   sortGifts(list, S.ui.sort || 'new');
   const pt = S.ui.person ? (T.by[S.ui.person] || { spent: 0, planned: 0, n: 0 }) : { spent: T.spent, planned: T.planned, n: T.n };
   const carry = carryList(y), showCarry = carry.length && !S.ui.carryOff[y] && Number(y) >= thisYear();
@@ -909,7 +921,7 @@ document.addEventListener('click', async ev => {
     case 'fperson': S.ui.person = id; save(); render(); return;
     case 'fpersonGo': if (ev.target.closest('[data-act=editperson]')) return; S.ui.person = id; S.ui.tab = 'gifts'; save(); render(); scrollTo(0, 0); return;
     case 'fstatus': S.ui.status = id; save(); render(); return;
-    case 'open': if (ev.target.closest('[data-act=cycle],[data-act=unlater]')) return; return editGift(id);
+    case 'open': if (ev.target.closest('[data-act=cycle],[data-act=unlater]')) return; if ($('#sheet').dataset.key === 'search') render(); return editGift(id);
     case 'cycle': {
       ev.stopPropagation(); const g = S.gifts[id]; if (!g || g.fake) return;
       const prev = g.status, next = { list: 'bought', bought: 'wrapped', wrapped: 'list' }[g.status] || 'bought';
@@ -921,6 +933,9 @@ document.addEventListener('click', async ev => {
     case 'newperson': return editPerson(null, false);
     case 'editperson': ev.stopPropagation(); return editPerson(id, false);
     case 'close': return closeSheet();
+    case 'search': { searchSheet(); const i = $('#sq'); if (i) { i.focus({ preventScroll: true }); const n = i.value.length; try { i.setSelectionRange(n, n); } catch (e) {} } return; }
+    case 'qdone': closeSheet(); render(); return;
+    case 'qclear': S.ui.q = ''; save(); render(); return;
     case 'year': return openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Which Christmas?</h2><span></span></div><div class="form">${[...new Set([...years(), thisYear() + 1])].sort((a, b) => b - a).map(y => { const t = totals(y); return `<button class="yearrow ${y === Number(S.ui.year) ? 'on' : ''}" data-act="pickyear" data-id="${y}"><b>${y}</b><span>${t.n} gifts · ${money(t.spent)} spent</span></button>`; }).join('')}</div>`);
     case 'pickyear': S.ui.year = Number(id); save(); closeSheet(); render(); return;
     case 'carry': {
@@ -1032,22 +1047,10 @@ document.addEventListener('click', async ev => {
   }
 });
 document.addEventListener('input', ev => {
-  if (ev.target.id === 'q') { S.ui.q = ev.target.value; save(); render(); requestAnimationFrame(pinSearch); setTimeout(pinSearch, 150); setTimeout(pinSearch, 400); }
+  if (ev.target.id === 'sq') { S.ui.q = ev.target.value; save(); const r = $('#sres'); if (r) { r.innerHTML = searchResults(); hydratePhotos(r); } }
   if (ev.target.id === 'eCost') splitLine();
 });
-/* gift search on iPhone: the box goes to the top of the screen, just under the bar, well above the keyboard, and is put back
-   there after every letter if anything (iPhone's own scrolling, a shorter list) moved it. While it has focus the list is at
-   least a screen tall, so the page is always long enough to keep the box there. */
-function pinSearch() {
-  const q = $('#q'); if (!q || document.activeElement !== q) return;
-  const vv = window.visualViewport, off = vv ? vv.offsetTop : 0;
-  const want = ($('#top') && !$('#top').hidden ? $('#top').offsetHeight : 0) + 8;
-  const d = q.getBoundingClientRect().top - off - want;
-  if (Math.abs(d) > 2) scrollBy(0, d);
-}
-document.addEventListener('focusin', ev => { if (ev.target.id === 'q') { const l = $('#glist'); if (l) l.style.minHeight = Math.max(l.offsetHeight, innerHeight) + 'px'; pinSearch(); setTimeout(pinSearch, 350); setTimeout(pinSearch, 700); } });
-if (window.visualViewport) { visualViewport.addEventListener('resize', () => setTimeout(pinSearch, 60)); }
-document.addEventListener('focusout', ev => { if (ev.target.id === 'q') { const l = $('#glist'); if (l) l.style.minHeight = ''; } });
+document.addEventListener('keydown', ev => { if (ev.target.id === 'sq' && ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } });   // keyboard Search key: just put the keyboard away
 document.addEventListener('change', ev => { if (ev.target.id === 'sort') { S.ui.sort = ev.target.value; save(); render(); } });
 /* pasting a link (into the name or link box) fills in the gift or wish */
 document.addEventListener('paste', ev => {

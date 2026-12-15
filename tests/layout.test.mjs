@@ -51,6 +51,7 @@ for (const width of [375, 390]) {
   await p.click('[data-tab=people]'); await p.click('[data-act=reorder]'); await look('people reorder'); await p.screenshot({ path: '/tmp/lk/reorder.png' }).catch(() => {}); await p.click('[data-act=reorder]');
   await p.click('[data-tab=gifts]'); await p.click('.chip:has-text("Emily")').catch(() => {}); await look('gifts filtered Emily');
   await p.click('.chip:has-text("Everyone")').catch(() => {});
+  await p.click('#qbtn'); await p.keyboard.type('lego'); await look('search screen'); await p.click('#sheet >> text=Show on my list'); await look('gifts with a search'); await p.click('[data-act=qclear]');
   await p.click('#fab'); await look('add gift'); await p.click('[data-act=emore]'); await look('add gift more');
   await p.evaluate(() => document.querySelector('.form').scrollTop = 9999); await look('add gift more bottom'); await close();
   await p.click('.gift:has-text("North Face")'); await look('edit bought gift'); await p.evaluate(() => document.querySelector('.form').scrollTop = 600); await look('edit bought gift mid'); await close();
