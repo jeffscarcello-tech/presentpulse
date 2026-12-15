@@ -1032,11 +1032,21 @@ document.addEventListener('click', async ev => {
   }
 });
 document.addEventListener('input', ev => {
-  if (ev.target.id === 'q') { S.ui.q = ev.target.value; save(); render(); }
+  if (ev.target.id === 'q') { S.ui.q = ev.target.value; save(); render(); requestAnimationFrame(pinSearch); setTimeout(pinSearch, 150); setTimeout(pinSearch, 400); }
   if (ev.target.id === 'eCost') splitLine();
 });
-/* while the search box has focus, the list keeps at least the height it had, so fewer results never shorten the page and move the box */
-document.addEventListener('focusin', ev => { if (ev.target.id === 'q') { const l = $('#glist'); if (l) l.style.minHeight = l.offsetHeight + 'px'; } });
+/* gift search on iPhone: the box goes to the top of the screen, just under the bar, well above the keyboard, and is put back
+   there after every letter if anything (iPhone's own scrolling, a shorter list) moved it. While it has focus the list is at
+   least a screen tall, so the page is always long enough to keep the box there. */
+function pinSearch() {
+  const q = $('#q'); if (!q || document.activeElement !== q) return;
+  const vv = window.visualViewport, off = vv ? vv.offsetTop : 0;
+  const want = ($('#top') && !$('#top').hidden ? $('#top').offsetHeight : 0) + 8;
+  const d = q.getBoundingClientRect().top - off - want;
+  if (Math.abs(d) > 2) scrollBy(0, d);
+}
+document.addEventListener('focusin', ev => { if (ev.target.id === 'q') { const l = $('#glist'); if (l) l.style.minHeight = Math.max(l.offsetHeight, innerHeight) + 'px'; pinSearch(); setTimeout(pinSearch, 350); setTimeout(pinSearch, 700); } });
+if (window.visualViewport) { visualViewport.addEventListener('resize', () => setTimeout(pinSearch, 60)); }
 document.addEventListener('focusout', ev => { if (ev.target.id === 'q') { const l = $('#glist'); if (l) l.style.minHeight = ''; } });
 document.addEventListener('change', ev => { if (ev.target.id === 'sort') { S.ui.sort = ev.target.value; save(); render(); } });
 /* pasting a link (into the name or link box) fills in the gift or wish */

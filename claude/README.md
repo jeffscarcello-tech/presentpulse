@@ -44,6 +44,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-15 pp-dec15-t20: t19 still bounced on iPhone from the 2nd letter. Now tapping the gift search moves the box to just under the top bar (above the keyboard), the list is at least a screen tall while it has focus, and pinSearch() puts the box back there after every letter and when the keyboard changes size (visualViewport).
 - 2026-12-15 pp-dec15-t19: typing in the gift search no longer redraws the search box (it used to be rebuilt and refocused on every letter, which made iPhone jump the page). render() redraws only #gtop (above) and #glist (below) while #q has focus, so the 10-second sync can't drop the box or the keyboard either. While the box has focus the list keeps its height, so fewer results don't shorten the page. tests/search.test.mjs.
 - 2026-12-10 pp-dec10-t18: name boxes (gift, wish, person, store, invite, join, welcome) use autocapitalize=words, so the phone keyboard starts each word with a capital.
 - 2026-12-10 pp-dec10-t17: in the gift form the For (names) picker moved below Kind of gift (order: name, link, cost+status, kind, for, photos...).
