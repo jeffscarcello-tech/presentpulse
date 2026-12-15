@@ -19,7 +19,6 @@ Updated 2026-12-15 (t22).
 - Tests: tests/server.test.mjs (67 checks), tests/browser.test.mjs (94 checks per size, 390 and 1280 px), tests/layout.test.mjs (every screen and popup at 375/390 px, 48 checks), tests/search.test.mjs (search screen: nothing moves while typing, 390 and 1280 px, 39 checks), tests/signback.test.mjs (sign someone back in, 390 and 1280 px, 46 checks), tests/qr.test.cjs (needs jsqr; not run for t6, QR code unchanged)
 
 ## Waiting on Jeff
-- Get Leslie back in: on her phone open PresentPulse from the Home Screen icon, type a code (Settings > Invite someone > 🔑 Leslie, or Use on another phone), tap Leslie. Say if it worked. Server still had her login (seen 2026-12-15 03:53 UTC), so her phone lost its saved sign-in.
 - Type in the gift search on the iPhone (after Settings shows pp-dec15-t21) and say if it still bounces. t19 bounced from the 2nd letter; t20 was worse.
 - Try a kid invite (Settings > Invite someone > This is a kid) on a real phone.
 - Open the home-screen app, check Settings shows pp-dec10-t18, and say if the top is clear now and the cartoon looks (People > pencil > Make a cartoon look) feel like DingSquad.
