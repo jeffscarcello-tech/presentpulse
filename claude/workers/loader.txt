@@ -3,7 +3,7 @@
 // and runs the small sync server that keeps Jeff's and Leslie's phones in step.
 
 /* ===== Settings (plain values, safe to change) ===== */
-const LOADER = 'L3';                 // loader version, shown at /api/health
+const LOADER = 'L4';                 // loader version, shown at /api/health
 const APP_KIND = 'presentpulse';     // an app file for another app is refused
 const MAX_MEMBERS = 8;               // people (phones' owners) per family list
 const MAX_DEVICES = 20;              // phones and computers per family list
@@ -363,34 +363,140 @@ function jsonLdProduct(html) {
   while ((m = re.exec(html))) { try { visit(JSON.parse(m[1].trim())); } catch (e) {} }
   return out;
 }
-async function unfurl(raw) {
-  const u = safeUrl(raw); if (!u) return { ok: false, error: 'bad_link' };
-  const out = { ok: true, url: u.href, store: '', name: '', price: null, currency: '', image: '' };
-  out.store = u.hostname.replace(/^(www|m|shop|store)\./, '');
-  let html = '';
-  try {
-    const r = await fetch(u.href, { headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en-CA,en;q=0.9' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
-    if (!r.ok || !/html/i.test(r.headers.get('content-type') || '')) return Object.assign(out, { partial: true, why: 'page_' + r.status });
-    html = new TextDecoder().decode(await readCapped(r, UNFURL_PAGE_BYTES));
-  } catch (e) { return Object.assign(out, { partial: true, why: 'page_unreachable' }); }
-  const ld = jsonLdProduct(html);
-  const title = ld.name || metaTag(html, ['og:title', 'twitter:title']) || decodeHtml((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
-  out.name = decodeHtml(title).replace(/\s*[|\-–:]\s*(Amazon\.[a-z.]+|Walmart\.ca|Best Buy Canada|Canadian Tire|Indigo|Target|Etsy)\s*$/i, '').slice(0, 120);
-  const site = metaTag(html, ['og:site_name', 'application-name']); if (site) out.store = site.slice(0, 60);
-  let price = ld.price != null ? ld.price : metaTag(html, ['product:price:amount', 'og:price:amount', 'price', 'twitter:data1']);
-  price = parseFloat(String(price || '').replace(/[^0-9.,]/g, '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.'));
-  if (isFinite(price) && price > 0 && price < 100000) out.price = Math.round(price * 100) / 100;
-  out.currency = (ld.currency || metaTag(html, ['product:price:currency', 'og:price:currency']) || '').slice(0, 3).toUpperCase();
-  let img = ld.image || metaTag(html, ['og:image:secure_url', 'og:image', 'twitter:image', 'twitter:image:src']);
+/* Extra readers for stores that keep the price and picture in the page itself instead of meta tags (Amazon most of all). */
+const UA_DESK = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+function isAmazon(h) { return /(^|\.)amazon\.[a-z.]+$/.test(h); }
+function blockedPage(html) { return /validateCaptcha|Enter the characters you see below|api-services-support@amazon|To discuss automated access|captcha-delivery|px-captcha|Access Denied<\/h1>|Pardon Our Interruption/i.test(html.slice(0, 200000)); }
+function attrOf(tag, a) { const m = tag.match(new RegExp('\\s' + a + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', 'i')); return m ? decodeHtml(m[1] ?? m[2]) : ''; }
+function tagWith(html, re) { const m = html.match(re); return m ? m[0] : ''; }
+function amazonBits(html) {
+  const out = {};
+  const t = html.match(/id=["']productTitle["'][^>]*>([\s\S]*?)<\/span>/i) || html.match(/id=["']title["'][^>]*>\s*<span[^>]*>([\s\S]*?)<\/span>/i);
+  if (t) out.name = decodeHtml(t[1].replace(/<[^>]+>/g, ' '));
+  const p = html.match(/"priceAmount"\s*:\s*"?(\d+(?:\.\d+)?)/) || html.match(/name=["']items\[0\.base\]\[customerVisiblePrice\]\[amount\]["'][^>]*value=["']([\d.,]+)/i)
+    || html.match(/id=["']twister-plus-price-data-price["'][^>]*value=["']([\d.,]+)/i) || html.match(/id=["']attach-base-product-price["'][^>]*value=["']([\d.,]+)/i);
+  if (p) out.price = p[1];
+  else {
+    const at = html.search(/id=["'](corePrice(?:Display_desktop|_mobile|_desktop)?_feature_div|apex_desktop|apex_mobile|price_inside_buybox|priceblock_ourprice|priceblock_dealprice)["']/i);
+    const part = at >= 0 ? html.slice(at, at + 20000) : '', pay = part.search(/priceToPay|apexPriceToPay/);
+    const m = (pay >= 0 ? part.slice(pay) : part).match(/class=["']a-offscreen["'][^>]*>\s*([^<]*\d[^<]*)</i);
+    if (m) out.price = m[1];
+  }
+  const img = tagWith(html, /<img\b[^>]*\bid=["'](landingImage|imgBlkFront|main-image|ebooksImgBlkFront)["'][^>]*>/i);
   if (img) {
+    out.image = attrOf(img, 'data-old-hires') || attrOf(img, 'data-a-hires');
+    if (!out.image) { try { const dyn = JSON.parse(attrOf(img, 'data-a-dynamic-image') || '{}'); out.image = Object.keys(dyn).sort((a, b) => (dyn[b][0] || 0) - (dyn[a][0] || 0))[0] || ''; } catch (e) {} }
+    if (!out.image && !/^data:/.test(attrOf(img, 'src'))) out.image = attrOf(img, 'src');
+  }
+  if (!out.image) { const h = html.match(/"(?:hiRes|large|mainUrl)"\s*:\s*"(https:\/\/[^"]+\.(?:jpe?g|png|webp))"/i); if (h) out.image = h[1]; }
+  if (!out.image) { const h = html.match(/https:\/\/(?:m\.media-amazon\.com|images-[a-z]+\.ssl-images-amazon\.com)\/images\/I\/[A-Za-z0-9%+_.-]+\.(?:jpe?g|png)/); if (h) out.image = h[0]; }
+  return out;
+}
+/* microdata and other common spots, for any store */
+function pageBits(html) {
+  const out = {};
+  const pt = tagWith(html, /<[a-z]+\b[^>]*\bitemprop=["']price["'][^>]*>/i);
+  if (pt) out.price = attrOf(pt, 'content') || (html.slice(html.indexOf(pt) + pt.length, html.indexOf(pt) + pt.length + 40).match(/^\s*([^<]*\d[^<]*)</) || [])[1] || '';
+  const ct = tagWith(html, /<[a-z]+\b[^>]*\bitemprop=["']priceCurrency["'][^>]*>/i); if (ct) out.currency = attrOf(ct, 'content');
+  const it = tagWith(html, /<(?:img|link|meta)\b[^>]*\bitemprop=["']image["'][^>]*>/i); if (it) out.image = attrOf(it, 'content') || attrOf(it, 'src') || attrOf(it, 'href');
+  if (!out.image) { const l = tagWith(html, /<link\b[^>]*\brel=["']image_src["'][^>]*>/i); if (l) out.image = attrOf(l, 'href'); }
+  if (!out.price) { const m = html.match(/"price"\s*:\s*\{[^{}]*?"(?:amount|value)"\s*:\s*"?(\d+(?:\.\d+)?)/) || html.match(/"(?:salePrice|currentPrice|finalPrice)"\s*:\s*"?(\d+(?:\.\d+)?)/); if (m) out.price = m[1]; }
+  return out;
+}
+function parsePrice(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return isFinite(v) && v > 0 && v < 100000 ? Math.round(v * 100) / 100 : null;
+  let s = String(v).replace(/[^0-9.,]/g, '');
+  if (/,\d{2}$/.test(s) && !/\.\d{2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');   // 1.299,99
+  else s = s.replace(/,/g, '');
+  const n = parseFloat(s);
+  return isFinite(n) && n > 0 && n < 100000 ? Math.round(n * 100) / 100 : null;
+}
+/* links that only bounce you to the store: Google ads (adurl=), Facebook/other redirectors (u= / url=) */
+function unwrapLink(u) {
+  for (let i = 0; i < 3; i++) {
+    const h = u.hostname.toLowerCase();
+    const q = u.searchParams;
+    let next = '';
+    if (/(^|\.)google\.[a-z.]+$|googleadservices\.com$|doubleclick\.net$/.test(h)) next = q.get('adurl') || q.get('url') || q.get('q') || '';
+    else if (/^l\.facebook\.com$|^lm\.facebook\.com$|^l\.instagram\.com$|^out\.reddit\.com$/.test(h)) next = q.get('u') || q.get('url') || '';
+    const n = next && safeUrl(next);
+    if (!n) break;
+    u = n;
+  }
+  return u;
+}
+function pageRedirect(html, base) {
+  const m = html.slice(0, 50000).match(/<meta[^>]+http-equiv=["']?refresh["']?[^>]*content=["'][^"']*?url\s*=\s*['"]?([^"'>\s]+)/i)
+    || html.slice(0, 50000).match(/(?:location\.replace|location\.href\s*=|location\s*=)\s*\(?\s*["'](https?:[^"']+)["']/i);
+  if (!m) return null;
+  try { return safeUrl(new URL(decodeHtml(m[1]).replace(/\\\//g, '/').replace(/\\x26|\\u0026/g, '&'), base).href); } catch (e) { return null; }
+}
+async function getPage(href, ua) {
+  const headers = { 'User-Agent': ua, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-CA,en;q=0.9', 'Upgrade-Insecure-Requests': '1' };
+  if (ua === UA_DESK) Object.assign(headers, { 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'none', 'Sec-Fetch-User': '?1', 'Sec-CH-UA': '"Chromium";v="131", "Google Chrome";v="131", "Not_A Brand";v="24"', 'Sec-CH-UA-Mobile': '?0', 'Sec-CH-UA-Platform': '"macOS"' });
+  const r = await fetch(href, { headers, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+  const ok = r.ok && /html|xml/i.test(r.headers.get('content-type') || 'text/html');
+  const html = ok ? new TextDecoder().decode(await readCapped(r, UNFURL_PAGE_BYTES)) : '';
+  if (!ok) { try { await r.body?.cancel(); } catch (e) {} }
+  return { status: r.status, ok, html, url: r.url || href };
+}
+function readPage(html, host) {
+  const ld = jsonLdProduct(html), az = isAmazon(host) ? amazonBits(html) : {}, pb = pageBits(html);
+  let title = ld.name || az.name || metaTag(html, ['og:title', 'twitter:title']);
+  if (!title) { title = decodeHtml((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || ''); if (isAmazon(host)) title = title.replace(/^Amazon\.[a-z.]+\s*:\s*/i, '').replace(/\s*:\s*[^:]{2,40}$/, ''); }
+  const price = parsePrice(ld.price) ?? parsePrice(az.price) ?? parsePrice(metaTag(html, ['product:price:amount', 'og:price:amount', 'price', 'twitter:data1'])) ?? parsePrice(pb.price);
+  const currency = ld.currency || metaTag(html, ['product:price:currency', 'og:price:currency']) || pb.currency || '';
+  const image = ld.image || az.image || metaTag(html, ['og:image:secure_url', 'og:image', 'twitter:image', 'twitter:image:src']) || pb.image || '';
+  return { title, price, currency, image, blocked: blockedPage(html) };
+}
+function sniffImage(b) {
+  if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50) return 'image/png';
+  if (b[0] === 0x47 && b[1] === 0x49) return 'image/gif';
+  if (b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+  if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return 'image/avif';
+  return '';
+}
+async function unfurl(raw) {
+  let u = safeUrl(raw); if (!u) return { ok: false, error: 'bad_link' };
+  u = unwrapLink(u);
+  const out = { ok: true, url: u.href, store: '', name: '', price: null, currency: '', image: '' };
+  const storeOf = h => h.replace(/^(www|m|smile|shop|store)\./, '');
+  out.store = storeOf(u.hostname);
+  let pg = null, info = null, host = u.hostname;
+  let failed = false;
+  // phone first, then a desktop browser if the store blocked us or hid the price and picture
+  for (const ua of [UA, UA_DESK]) {
     try {
-      const iu = safeUrl(new URL(decodeHtml(img), u.href).href);
+      let p = await getPage(u.href, ua);
+      if (p.ok) { const nx = pageRedirect(p.html, p.url); if (nx && nx.href !== p.url && (!p.html.includes('og:') || p.html.length < 20000)) { const q = await getPage(unwrapLink(nx).href, ua); if (q.ok) p = q; } }
+      const fu = safeUrl(p.url); const h = fu ? fu.hostname : host;
+      const inf = p.ok ? readPage(p.html, h) : null;
+      const score = x => (x.price != null) * 2 + !!x.image * 2 + !x.blocked + !!x.title * 0.5;
+      if (inf && (!info || score(inf) > score(info))) { pg = p; info = inf; host = h; }
+      if (!inf && !pg) pg = p;
+    } catch (e) { failed = true; }
+    if (info && !info.blocked && info.price != null && info.image) break;
+  }
+  if (!info) return Object.assign(out, { partial: true, why: pg ? 'page_' + pg.status : failed ? 'page_unreachable' : 'blocked' });
+  const fu = safeUrl(pg.url); if (fu && !/(^|\.)google\.|^a\.co$|^amzn\.|bit\.ly$/.test(fu.hostname)) { out.url = fu.href; out.store = storeOf(fu.hostname); }
+  if (info.blocked && !info.price && !info.image) return Object.assign(out, { partial: true, why: 'blocked' });
+  const title = decodeHtml(info.title);
+  out.name = title.replace(/\s*[|\-–:]\s*(Amazon\.[a-z.]+|Walmart\.ca|Walmart\.com|Best Buy Canada|Best Buy|Canadian Tire|Indigo|Target|Etsy|Sport Chek|Aritzia|Costco)\s*$/i, '').slice(0, 120);
+  const site = isAmazon(host) ? '' : metaTag(pg.html, ['og:site_name', 'application-name']); if (site) out.store = site.slice(0, 60);
+  if (info.price != null) out.price = info.price;
+  out.currency = String(info.currency || (isAmazon(host) ? ({ ca: 'CAD', com: 'USD', 'co.uk': 'GBP' })[host.split('amazon.')[1]] || '' : '')).slice(0, 3).toUpperCase();
+  if (info.image) {
+    try {
+      const iu = safeUrl(new URL(decodeHtml(info.image), pg.url).href);
       if (iu) {
-        const r = await fetch(iu.href, { headers: { 'User-Agent': UA, Accept: 'image/*', Referer: u.href }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
-        const ct = (r.headers.get('content-type') || '').split(';')[0].trim();
-        if (r.ok && /^image\/(jpeg|png|webp|gif|avif)$/.test(ct)) {
+        const r = await fetch(iu.href, { headers: { 'User-Agent': UA_DESK, Accept: 'image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8', Referer: pg.url }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+        let ct = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(); if (ct === 'image/jpg' || ct === 'image/pjpeg') ct = 'image/jpeg';
+        if (r.ok) {
           const b = await readCapped(r, UNFURL_IMAGE_BYTES + 1);
-          if (b.length <= UNFURL_IMAGE_BYTES) { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); out.image = 'data:' + ct + ';base64,' + btoa(s); }
+          if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(ct)) ct = sniffImage(b);
+          if (ct && b.length <= UNFURL_IMAGE_BYTES) { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); out.image = 'data:' + ct + ';base64,' + btoa(s); }
         }
       }
     } catch (e) {}

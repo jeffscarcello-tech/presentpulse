@@ -11,6 +11,16 @@ globalThis.fetch = async (u, o) => {
   if (url.hostname === 'www.toyshop.ca' && url.pathname.startsWith('/img')) return new Response(PNG, { headers: { 'content-type': 'image/png' } });
   if (url.hostname === 'www.toyshop.ca') return new Response(`<html><head><title>ignored</title><meta property="og:site_name" content="Toy Shop"><meta property="og:image" content="/img/lego.png"><script type="application/ld+json">{"@type":"Product","name":"LEGO Castle &amp; Knights","offers":{"@type":"Offer","price":"129.99","priceCurrency":"CAD"}}</script></head></html>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
   if (url.hostname === 'shop.meta.com') return new Response(`<meta name="twitter:title" content="Cozy Slippers"><meta property="product:price:amount" content="49.50">`, { headers: { 'content-type': 'text/html' } });
+  const ua = (o && o.headers && o.headers['User-Agent']) || '';
+  if (url.hostname === 'm.media-amazon.com') return new Response(PNG, { headers: { 'content-type': 'application/octet-stream' } });
+  if (url.hostname === 'a.co') { const r = await globalThis.fetch('https://www.amazon.ca/dp/B0TUMBLER', o); Object.defineProperty(r, 'url', { value: 'https://www.amazon.ca/dp/B0TUMBLER' }); return r; }   // fetch follows redirects
+  if (url.hostname === 'www.amazon.ca' && url.pathname === '/dp/B0TUMBLER') {
+    if (/iPhone/.test(ua)) return new Response('<html><head><title>Amazon.ca</title></head><body><form action="/errors/validateCaptcha">Enter the characters you see below</form></body></html>', { status: 503, headers: { 'content-type': 'text/html' } });
+    return new Response(`<html><head><title>Amazon.ca: KoolStone Rock Tumbler : Toys &amp; Games</title></head><body><span id="productTitle" class="a-size-large">   KoolStone C1 Pro Max: Brushless Rock Tumbler   </span><div id="corePriceDisplay_desktop_feature_div"><span class="a-price"><span class="a-offscreen">$109.99</span></span></div><img alt="x" src="data:image/gif;base64,R0lGOD" data-old-hires="https://m.media-amazon.com/images/I/71abc._AC_SL1500_.jpg" id="landingImage" data-a-dynamic-image="{&quot;https://m.media-amazon.com/images/I/71abc._AC_SX300_.jpg&quot;:[300,300]}"></body></html>`, { headers: { 'content-type': 'text/html' } });
+  }
+  if (url.hostname === 'www.amazon.ca' && url.pathname === '/gp/aw/d/B0MOBILE') return new Response(`<html><head><title>Amazon.ca: Cozy Mitts : Clothing</title></head><body><div id="corePrice_mobile_feature_div"><span class="a-price"><span class="a-offscreen">$1,056.99</span></span></div><script>var x={"colorImages":{"initial":[{"hiRes":"https://m.media-amazon.com/images/I/81mitt._AC_SL1500_.jpg"}]}}</script></body></html>`, { headers: { 'content-type': 'text/html' } });
+  if (url.hostname === 'www.quarkshoes.com' && url.pathname.startsWith('/img')) return new Response(PNG, { headers: { 'content-type': 'image/jpg' } });
+  if (url.hostname === 'www.quarkshoes.com') return new Response(`<html><head><meta property="og:title" content="Quark Winter Boot"><meta property="og:site_name" content="Quark Shoes"></head><body><div itemscope itemtype="https://schema.org/Product"><span itemprop="price" content="111.99">$111.99</span><meta itemprop="priceCurrency" content="CAD"><img itemprop="image" src="/img/boot.png"></div></body></html>`, { headers: { 'content-type': 'text/html' } });
   if (url.hostname === 'blocked.example.com') return new Response('no', { status: 503, headers: { 'content-type': 'text/html' } });
   return realFetch(u, o);
 };
@@ -153,6 +163,15 @@ r = await call('/api/unfurl', { url: 'https://shop.meta.com/x' }, J);
 ok(r.j.name === 'Cozy Slippers' && r.j.price === 49.5 && r.j.store === 'meta.com', 'meta tags read');
 r = await call('/api/unfurl', { url: 'https://blocked.example.com/x' }, J);
 ok(r.j.ok && r.j.partial && r.j.store === 'blocked.example.com', 'blocked store: partial, keeps link');
+// Amazon: blocks the phone fetch, desktop page has price + picture in the page itself (no meta tags); a.co short link
+r = await call('/api/unfurl', { url: 'https://a.co/d/07JBsLFH' }, J);
+ok(r.j.ok && r.j.name === 'KoolStone C1 Pro Max: Brushless Rock Tumbler' && r.j.price === 109.99 && r.j.currency === 'CAD' && r.j.store === 'amazon.ca' && r.j.url === 'https://www.amazon.ca/dp/B0TUMBLER', 'amazon name, price, store: ' + JSON.stringify({ ...r.j, image: !!r.j.image }));
+ok(/^data:image\/png;base64,/.test(r.j.image || ''), 'amazon picture (sniffed type)');
+r = await call('/api/unfurl', { url: 'https://www.amazon.ca/gp/aw/d/B0MOBILE?th=1' }, J);
+ok(r.j.name === 'Cozy Mitts' && r.j.price === 1056.99 && /^data:image\//.test(r.j.image || ''), 'amazon phone page: title cleaned, price, hiRes picture: ' + JSON.stringify({ ...r.j, image: !!r.j.image }));
+// Google ad link goes to the store in adurl; microdata price and picture
+r = await call('/api/unfurl', { url: 'https://www.google.com/aclk?sa=L&ai=x&adurl=https://www.quarkshoes.com/boot?gad_source%3D1' }, J);
+ok(r.j.name === 'Quark Winter Boot' && r.j.price === 111.99 && r.j.store === 'Quark Shoes' && r.j.url.startsWith('https://www.quarkshoes.com/') && /^data:image\/jpeg/.test(r.j.image || ''), 'google ad link + microdata: ' + JSON.stringify({ ...r.j, image: !!r.j.image }));
 for (const bad of ['http://localhost/x', 'http://192.168.1.1/', 'ftp://x.com/a', 'https://user:pw@x.com/', 'javascript:alert(1)', 'http://intranet/']) {
   r = await call('/api/unfurl', { url: bad }, J); ok(r.j.error === 'bad_link', 'refused ' + bad);
 }
@@ -209,7 +228,7 @@ ok((await call('/api/unfurl', { url: 'https://www.toyshop.ca/' })).status === 40
   // photo on a Santa gift is hidden from the kid
   await call('/api/photo', { id: 'phSanta', gift: 'gSanta', data: 'data:image/png;base64,' + PNG.toString('base64') }, J);
   ok((await call('/api/photo/phSanta', null, K)).status === 404 && (await call('/api/photo/phSanta', null, J)).status === 200, 'Santa gift photo hidden from kid');
-  ok((await call('/api/health')).j.loader === 'L3', 'loader L3');
+  ok((await call('/api/health')).j.loader === 'L4', 'loader L4');
 }
 
 // admin
