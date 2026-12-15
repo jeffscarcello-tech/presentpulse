@@ -254,6 +254,7 @@ function welcomeView() {
     <div class="card">
       <h2>Got a code?</h2>
       <p class="muted">Your partner can show you a code or QR in their app.</p>
+      ${homeApp() ? '<p class="muted small">Signed out, or used PresentPulse in Safari before? This Home Screen app needs its own sign-in. Ask someone on your list for a code (Settings, Invite someone, then your name), type it here and tap your name. Everything comes back.</p>' : ''}
       <input id="wCode" class="inp code" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="ABC123" value="${esc(code.toUpperCase())}">
       <button class="btn green big" data-act="peek">Join the family list</button>
       <div id="joinBox"></div>
@@ -745,8 +746,12 @@ async function invite(forDevice) {
   let pid = '', name = ''; if (!forDevice) INVKID = false;
   if (!forDevice) {
     const cands = people().filter(p => !p.member && p.id !== myPerson());
+    const back = S.members.filter(m => m.id !== S.me);
     openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Invite someone</h2><span></span></div>
-      <div class="form"><p>Who are you inviting? They get their own login on their phone and see the shared list.</p>
+      <div class="form">${back.length ? `<div class="lbl">Signed out? Sign them back in</div>
+      <div class="chips wrap">${back.map(m => `<button class="chip" data-act="signBack" data-id="${m.id}">🔑 ${esc(m.name)}</button>`).join('')}</div>
+      <p class="muted small">Makes a code that puts them back on their own login, with everything they had.</p><div class="lbl">Invite someone new</div>` : ''}
+      <p>Who are you inviting? They get their own login on their phone and see the shared list.</p>
       ${cands.length ? `<div class="chips wrap">${cands.map(p => `<button class="chip" data-act="invitePerson" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}</div><div class="lbl">Or someone new</div>` : ''}
       <input id="iName" autocapitalize="words" class="inp bigtxt" maxlength="30" placeholder="e.g. Leslie">
       <div class="rowx kidrow"><span>🧒 This is a kid<br><span class="muted small">Their app never shows Santa or stocking gifts. They can still keep their own gifts secret.</span></span><button class="toggle ${INVKID ? 'on' : ''}" data-act="ikid" aria-pressed="${INVKID}" aria-label="This is a kid"><i></i></button></div></div>
@@ -763,17 +768,21 @@ async function inviteFor(pid, name) {
   } else { const p = S.people[pid]; if (p && !p.app) change('person', Object.assign({}, p, { app: true })); await sync(); }
   showInvite(pid, personName(pid), false, INVKID);
 }
-async function showInvite(pid, name, device, kid) {
-  openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${device ? 'Another device' : 'Invite ' + esc(name)}</h2><span></span></div><div class="form center"><p>Making a code…</p></div>`);
+async function signBack(mid) {
+  const m = S.members.find(x => x.id === mid); if (!m) return;
+  return showInvite('', m.name, false, !!m.kid, m.id);
+}
+async function showInvite(pid, name, device, kid, backId) {
+  openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${device ? 'Another device' : backId ? 'Sign ' + esc(name) + ' back in' : 'Invite ' + esc(name)}</h2><span></span></div><div class="form center"><p>Making a code…</p></div>`);
   let r; try { r = await api('/api/family/invite', kid ? { kid: true } : {}); } catch (e) { r = null; }
   if (!r || !r.ok) { $('#sheetBody .form').innerHTML = '<p>Making an invite needs a connection. Try again in a moment.</p>'; return; }
   if (kid && !r.kid) { $('#sheetBody .form').innerHTML = '<p>Kid invites need the newer server. It is waiting to be installed. Try again after that.</p>'; return; }
-  const link = location.origin + '/j/' + r.code + (pid ? '?p=' + pid : '');
+  const link = location.origin + '/j/' + r.code + (pid ? '?p=' + pid : backId ? '?m=' + backId : '');
   let qr = ''; try { qr = QR.svg(link, 220); } catch (e) {}
-  $('#sheetBody').innerHTML = `<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${device ? 'Use on another device' : 'Invite ' + esc(name)}</h2><span></span></div>
+  $('#sheetBody').innerHTML = `<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${device ? 'Use on another device' : backId ? 'Sign ' + esc(name) + ' back in' : 'Invite ' + esc(name)}</h2><span></span></div>
   <div class="form center">
-    ${kid && !device ? `<p class="kidnote">🧒 Kid login: ${esc(name)} won't see Santa or stocking gifts.</p>` : ''}
-    <p>${device ? 'On the other phone or computer, open PresentPulse and tap <b>Got a code?</b>, or scan this.' : `Have ${esc(name)} scan this with the phone camera, or send the link.`}</p>
+    ${kid && !device && !backId ? `<p class="kidnote">🧒 Kid login: ${esc(name)} won't see Santa or stocking gifts.</p>` : ''}
+    <p>${device ? 'On the other phone or computer, open PresentPulse and tap <b>Got a code?</b>, or scan this.' : backId ? `On ${esc(name)}'s phone, open PresentPulse from the <b>Home Screen icon</b>, type this code under <b>Got a code?</b>, then tap <b>${esc(name)}</b>.` : `Have ${esc(name)} scan this with the phone camera, or send the link.`}</p>
     <div class="qr">${qr}</div>
     <div class="bigcode">${r.code}</div>
     <p class="muted small">Works once, for 7 days. On iPhone, if PresentPulse is on the Home Screen, open it there and type the code.</p>
@@ -793,18 +802,23 @@ async function createFamily() {
   } catch (e) { toast('Starting needs a connection'); }
 }
 let JOIN = null;
+const iosBrowser = () => /iP(hone|ad|od)/.test(navigator.userAgent) && !(matchMedia('(display-mode: standalone)').matches || navigator.standalone);
+const homeApp = () => !!(matchMedia('(display-mode: standalone)').matches || navigator.standalone);
 async function peek() {
   const code = $('#wCode').value.trim().toUpperCase(); if (code.length < 4) { toast('Type the code'); return; }
   try {
     const r = await api('/api/family/peek?code=' + encodeURIComponent(code));
     if (!r.ok) { toast(r.error === 'code_not_found' ? 'That code did not work. Ask for a new one.' : 'Could not check the code'); return; }
-    const pre = new URLSearchParams(location.search).get('p') || '';
+    const qs = new URLSearchParams(location.search), pre = qs.get('p') || '', preM = qs.get('m') || '';
     JOIN = { code, r };
     $('#joinBox').innerHTML = `<p><b>${esc(r.family)}</b>. Who are you?</p>
-      <div class="chips wrap">${r.people.map(p => `<button class="chip ${p.id === pre ? 'on' : ''}" data-act="joinAs" data-person="${p.id}" data-name="${esc(p.name)}">${esc(p.name)}</button>`).join('')}
-      ${r.members.map(m => `<button class="chip" data-act="joinAs" data-member="${m.id}">${esc(m.name)} <span class="muted small">(another device)</span></button>`).join('')}</div>
-      <input id="jName" autocapitalize="words" class="inp" maxlength="30" placeholder="Or type your first name">
-      <button class="btn primary big" data-act="join">Join</button>`;
+      ${r.members.length ? `<div class="lbl">Already on PresentPulse? Tap your name to sign back in</div>
+      <div class="chips wrap">${r.members.map(m => `<button class="chip ${m.id === preM ? 'on' : ''}" data-act="joinAs" data-member="${m.id}">🔑 ${esc(m.name)}</button>`).join('')}</div>` : ''}
+      ${r.members.length && !r.people.length ? '' : `<div class="lbl">${r.members.length ? 'New to PresentPulse?' : 'Pick your name'}</div>`}
+      ${r.people.length ? `<div class="chips wrap">${r.people.map(p => `<button class="chip ${p.id === pre ? 'on' : ''}" data-act="joinAs" data-person="${p.id}" data-name="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>` : ''}
+      <input id="jName" autocapitalize="words" class="inp" maxlength="30" placeholder="${r.members.length ? 'New? Type your first name' : 'Or type your first name'}">
+      <button class="btn primary big" data-act="join">Join</button>
+      ${iosBrowser() ? '<p class="muted small">On iPhone, if PresentPulse is on your Home Screen, open it from there and type the code. Signing in here in Safari does not sign in the Home Screen app.</p>' : ''}`;
     if (pre) { const p = r.people.find(x => x.id === pre); if (p) { $('#jName').value = p.name; JOIN.person = pre; } }
   } catch (e) { toast('Joining needs a connection'); }
 }
@@ -812,7 +826,11 @@ async function join() {
   if (!JOIN) return;
   const body = { code: JOIN.code };
   if (JOIN.member) body.member = JOIN.member;
-  else { body.name = $('#jName').value.trim(); if (JOIN.person) body.person = JOIN.person; if (!body.name) { toast('Pick or type your name'); return; } }
+  else {
+    body.name = $('#jName').value.trim(); if (JOIN.person) body.person = JOIN.person; if (!body.name) { toast('Pick or type your name'); return; }
+    const twin = !JOIN.person && JOIN.r.members.find(m => m.name.trim().toLowerCase() === body.name.toLowerCase());
+    if (twin) { delete body.name; body.member = twin.id; }
+  }
   try {
     const r = await api('/api/family/join', body);
     if (!r.ok) { toast({ code_not_found: 'That code expired. Ask for a new one.', family_full: 'This family list is full' }[r.error] || 'Could not join'); return; }
@@ -950,6 +968,7 @@ document.addEventListener('click', async ev => {
     case 'invite': return invite(false);
     case 'device': return invite(true);
     case 'invitePerson': return inviteFor(id, '');
+    case 'signBack': return signBack(id);
     case 'ikid': INVKID = !INVKID; el.classList.toggle('on', INVKID); el.setAttribute('aria-pressed', INVKID); return;
     case 'inviteGo': return inviteFor('', $('#iName').value.trim());
     case 'share': try { await navigator.share({ title: 'PresentPulse', text: 'Join our Christmas gift list on PresentPulse 🎄', url: id }); } catch (e) { if (e.name !== 'AbortError') { await navigator.clipboard.writeText(id).catch(() => {}); toast('Link copied'); } } return;
@@ -1100,6 +1119,8 @@ if (jm && S.key) { history.replaceState(null, '', '/'); toast('This phone is alr
 render();
 if (jm && !S.key) setTimeout(peek, 50);
 if (S.key) sync();
+// ask the browser to keep our storage (so the sign-in key is not cleared to save space)
+if (S.key && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 afterUpdateNote();
 setTimeout(quietUpdateCheck, 2500);
 window.__presentpulse = { get S() { return S; }, set S(v) { S = v; }, sync, render, totals, editGift, editWish, change, dueReturns, APP, QR, IDB, closeSheet };
