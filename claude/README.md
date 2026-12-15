@@ -37,12 +37,14 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - `node tests/server.test.mjs`: real Worker code on an SQLite stand-in.
 - `node tests/browser.test.mjs`: Jeff and Leslie phones (separate storage), 390 and 1280 px, including offline and secrets.
 - `node tests/layout.test.mjs`: every screen and popup at 375 and 390 px; fails on sideways overflow, things off screen, buttons sticking out, cut text, typing boxes under 16 px.
+- `node tests/search.test.mjs`: typing in the gift search keeps the same box, focus, letters and spot on screen (390 and 1280 px).
 - `JSQR=<path to jsqr> node tests/qr.test.cjs`: QR codes decode.
 
 ## Ideas (not built)
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-15 pp-dec15-t19: typing in the gift search no longer redraws the search box (it used to be rebuilt and refocused on every letter, which made iPhone jump the page). render() redraws only #gtop (above) and #glist (below) while #q has focus, so the 10-second sync can't drop the box or the keyboard either. While the box has focus the list keeps its height, so fewer results don't shorten the page. tests/search.test.mjs.
 - 2026-12-10 pp-dec10-t18: name boxes (gift, wish, person, store, invite, join, welcome) use autocapitalize=words, so the phone keyboard starts each word with a capital.
 - 2026-12-10 pp-dec10-t17: in the gift form the For (names) picker moved below Kind of gift (order: name, link, cost+status, kind, for, photos...).
 - 2026-12-10 pp-dec10-t16: My look has Who is it? Person / Dog / Cat. Pets (look.sp dog|cat, petClean/petSVG in look.js): ears (dog floppy/pointy/folded/long, cat pointy/folded/tufted/round), fur colour, markings (dog spots/eye patch/white face, cat tabby/tuxedo/calico/Siamese) + marking colour, eyes (cat odd-eyed), nose, size, collar (or none), extras Santa/elf hat, antlers, Xmas sweater, bandana, bow. Drawn sitting. Random stays on the chosen kind.

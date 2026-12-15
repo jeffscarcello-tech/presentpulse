@@ -227,6 +227,13 @@ function render() {
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.ui.tab));
   if (S.ui.tab !== 'people' && S.ui.reorder) S.ui.reorder = false;
   $('#fab').hidden = S.ui.tab === 'settings' || !!S.ui.reorder;
+  /* typing in the gift search: keep the search box itself (and the keyboard) where it is, redraw only what is above and below it */
+  const qa = document.activeElement;
+  if (S.ui.tab === 'gifts' && qa && qa.id === 'q' && $('#gtop') && $('#glist')) {
+    const P = giftsParts();
+    $('#gtop').innerHTML = P.top; $('#glist').innerHTML = P.list;
+    hydratePhotos($('#glist')); fitTop(); return;
+  }
   const v = { gifts: giftsView, wishes: wishesView, people: peopleView, later: laterView, settings: settingsView }[S.ui.tab] || giftsView;
   $('#app').innerHTML = v();
   hydratePhotos($('#app'));
@@ -304,6 +311,12 @@ function priceHtml(g) {
 function fmtDate(d) { try { return new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return d; } }
 
 function giftsView() {
+  const P = giftsParts();
+  return `<div id="gtop">${P.top}</div>
+  <div class="search"><input id="q" class="inp" type="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Search gifts" value="${esc(S.ui.q)}"><label class="sortbox"><span>Sort</span><select id="sort" class="inp" aria-label="Sort gifts">${SORTS.map(([k, n]) => `<option value="${k}" ${(S.ui.sort || 'new') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+  <div class="list" id="glist">${P.list}</div>`;
+}
+function giftsParts() {
   const y = S.ui.year, T = totals(y);
   let list = yearGifts(y);
   if (S.ui.person) list = list.filter(g => (g.for || []).includes(S.ui.person));
@@ -314,7 +327,7 @@ function giftsView() {
   const pt = S.ui.person ? (T.by[S.ui.person] || { spent: 0, planned: 0, n: 0 }) : { spent: T.spent, planned: T.planned, n: T.n };
   const carry = carryList(y), showCarry = carry.length && !S.ui.carryOff[y] && Number(y) >= thisYear();
   const others = S.members.filter(m => m.id !== S.me).length;
-  return `
+  const top = `
   ${!others && !S.ui.inviteOff && !isKid() ? `<div class="banner gold"><b>🎄 Invite your partner</b><span>Share the list so you both see gifts update live.</span><div class="row"><button class="btn primary" data-act="invite">Invite</button><button class="btn ghost" data-act="inviteOff">Later</button></div></div>` : ''}
   ${returnsBanner()}
   ${showCarry ? `<div class="banner"><b>${carry.length} gift${carry.length > 1 ? 's' : ''} from past years never got bought</b><span>Bring them onto the ${y} list?</span><div class="row"><button class="btn green" data-act="carry">Pick gifts</button><button class="btn ghost" data-act="carryOff">No thanks</button></div></div>` : ''}
@@ -330,9 +343,8 @@ function giftsView() {
   </div>
   <div class="seg">
     ${[['all', 'All'], ['bought', 'Bought'], ['list', 'To buy'], ['wrapped', 'Wrapped']].map(([k, n]) => `<button class="${S.ui.status === k ? 'on' : ''}" data-act="fstatus" data-id="${k}">${n}</button>`).join('')}
-  </div>
-  <div class="search"><input id="q" class="inp" type="search" placeholder="🔍 Search gifts" value="${esc(S.ui.q)}"><label class="sortbox"><span>Sort</span><select id="sort" class="inp" aria-label="Sort gifts">${SORTS.map(([k, n]) => `<option value="${k}" ${(S.ui.sort || 'new') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-  <div class="list">${list.length ? list.map(giftCard).join('') : emptyGifts()}</div>`;
+  </div>`;
+  return { top, list: list.length ? list.map(giftCard).join('') : emptyGifts() };
 }
 function dueReturns() { return gifts().filter(g => g.returnBy && !g.kept && !g.returned && !g.fake && daysUntil(g.returnBy) <= 14 && daysUntil(g.returnBy) >= -3).sort((a, b) => a.returnBy.localeCompare(b.returnBy)); }
 function returnsBanner() {
@@ -1020,9 +1032,12 @@ document.addEventListener('click', async ev => {
   }
 });
 document.addEventListener('input', ev => {
-  if (ev.target.id === 'q') { S.ui.q = ev.target.value; save(); const pos = ev.target.selectionStart; render(); const q = $('#q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) {} }
+  if (ev.target.id === 'q') { S.ui.q = ev.target.value; save(); render(); }
   if (ev.target.id === 'eCost') splitLine();
 });
+/* while the search box has focus, the list keeps at least the height it had, so fewer results never shorten the page and move the box */
+document.addEventListener('focusin', ev => { if (ev.target.id === 'q') { const l = $('#glist'); if (l) l.style.minHeight = l.offsetHeight + 'px'; } });
+document.addEventListener('focusout', ev => { if (ev.target.id === 'q') { const l = $('#glist'); if (l) l.style.minHeight = ''; } });
 document.addEventListener('change', ev => { if (ev.target.id === 'sort') { S.ui.sort = ev.target.value; save(); render(); } });
 /* pasting a link (into the name or link box) fills in the gift or wish */
 document.addEventListener('paste', ev => {
