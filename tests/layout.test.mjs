@@ -48,6 +48,11 @@ for (const width of [375, 390]) {
   const look = async (label) => { await p.waitForTimeout(260); const r = await p.evaluate(CHECK); checks++; if (r.length) { fails++; console.log(`  FAIL [${width}] ${label}:\n   ` + r.join('\n   ')); } };
   const close = () => p.evaluate(() => window.__presentpulse.closeSheet());
   for (const t of ['gifts', 'wishes', 'people', 'later', 'settings']) { await p.click(`[data-tab=${t}]`); await p.waitForTimeout(150); await look('tab ' + t); }
+  // scrolled to the bottom, the last card (with its Bought/Wrapped label) must sit fully above the big + button
+  for (const t of ['gifts', 'wishes', 'people', 'later']) { await p.click(`[data-tab=${t}]`); await p.waitForTimeout(150); await p.evaluate(() => window.scrollTo(0, 1e6)); await p.waitForTimeout(120);
+    const r = await p.evaluate(() => { const f = document.querySelector('#fab'); const cs = [...document.querySelectorAll('#app .gift, #app .person')]; const c = cs[cs.length - 1]; if (!c || !f || f.hidden) return 'no card or button';
+      const a = c.getBoundingClientRect(), b = f.getBoundingClientRect(); return a.bottom > b.top - 4 && a.right > b.left ? `last card bottom ${Math.round(a.bottom)} under + top ${Math.round(b.top)}` : ''; });
+    checks++; if (r) { fails++; console.log(`  FAIL [${width}] tab ${t} bottom: ${r}`); } }
   await p.click('[data-tab=people]'); await p.click('[data-act=reorder]'); await look('people reorder'); await p.screenshot({ path: '/tmp/lk/reorder.png' }).catch(() => {}); await p.click('[data-act=reorder]');
   await p.click('[data-tab=gifts]'); await p.click('.chip:has-text("Emily")').catch(() => {}); await look('gifts filtered Emily');
   await p.click('.chip:has-text("Everyone")').catch(() => {});
