@@ -13,6 +13,7 @@ for (const [width, height, N] of [[390, 760, 30], [1280, 800, 30], [390, 760, 3]
   const T = `[${width} px, ${N} gifts]`;
   const p = await b.newPage({ viewport: { width, height }, hasTouch: width < 700 });
   p.on('pageerror', e => { fails++; console.log('  FAIL page error', e.message); });
+  await p.addInitScript(() => localStorage.setItem('pp.welcome', '1'));
   await p.goto(s.base + '/'); await p.fill('#wName', 'Jeff'); await p.click('text=Start our gift list'); await p.waitForSelector('#nav:not([hidden])');
   await p.evaluate((N) => { const A = window.__presentpulse, y = new Date().getFullYear(), now = Date.now();
     A.change('person', { id: 'pl', name: 'Leslie', app: false });

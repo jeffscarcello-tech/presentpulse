@@ -434,6 +434,7 @@ function settingsView() {
   <div class="card">
     <div class="rowx"><span>Version</span><b id="ver">${APP.build}</b></div>
     <button class="btn ghost wide" data-act="update">Check for updates</button>
+    <button class="btn ghost wide" data-act="welcome">Show the welcome card</button>
     <button class="btn ghost wide" data-act="report">Report a problem</button>
     <p class="muted small">Your gifts are stored in your family list on PresentPulse’s server and on your phones. Secret gifts are never sent to the person they are hidden from. Nothing is shared with anyone else.</p>
   </div>
@@ -844,6 +845,46 @@ function signedIn(r) {
   render(); sync();
 }
 
+/* ---------- first-time welcome card (first-time-welcome-card skill) ----------
+   Browser: how to put the app on the Home Screen, then Get started. Home Screen icon: straight to Get started. */
+let welcomeOn = false;
+const WL_KEY = 'pp.welcome';
+const WL_LINK = location.pathname.match(/^\/j\/([A-Za-z0-9]{4,12})/), WL_CODE = WL_LINK ? WL_LINK[1].toUpperCase() : '';   // read before anything clears the address
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);   // an iPad says it is a Mac
+const isAndroid = /Android/.test(navigator.userAgent);
+const wlSeen = () => { try { return !!localStorage.getItem(WL_KEY); } catch (e) { return false; } };
+const wlDone = () => { try { localStorage.setItem(WL_KEY, '1'); } catch (e) {} };
+const signBackLink = () => !!WL_CODE && new URLSearchParams(location.search).has('m');   // someone coming back, not someone new
+function wlCover(on) {   // nothing behind the card can be tapped, typed in or scrolled
+  ['#top', '#updbar', '#app', '#fab', '#nav', '#sheet'].forEach(q => { $(q).inert = on; });
+  document.body.classList.toggle('noscroll', on);
+}
+function showWelcome(start) {
+  welcomeOn = true;
+  const w = $('#wl'), first = !start && !homeApp(), pc = !isIOS && !isAndroid, code = S.key ? '' : WL_CODE;
+  const iosSteps = '<li>Tap <b>Share</b> (the square with an arrow). Can’t see it? Tap <b>•••</b> first.</li><li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>';
+  const andSteps = '<li>Tap the browser menu (<b>⋮</b>).</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>.</li>';
+  const pcSteps = `<li>On your phone, open <b class="wl-host">${esc(location.host)}</b>. On an iPhone, use Safari.</li><li><b>iPhone:</b> tap <b>Share</b> (the square with an arrow), then <b>Add to Home Screen</b>. Can’t see Share? Tap <b>•••</b> first.</li><li><b>Android:</b> tap the browser menu (<b>⋮</b>), then <b>Add to Home screen</b> or <b>Install app</b>.</li>`;
+  const body = first
+    ? `<div class="card"><h2 class="wl-title" id="wlTitle" tabindex="-1">First, put it on your ${pc ? 'phone' : 'Home Screen'}</h2>
+      <ol>${pc ? pcSteps : isIOS ? iosSteps : andSteps}<li>Open PresentPulse from its new icon${pc ? ' on your phone' : ''}.</li></ol>
+      ${code ? `<p class="wl-note">Your code is <b class="wl-code">${esc(code)}</b> Write it down. In the new icon, type it under <b>Got a code?</b>, tap <b>Join the family list</b>, then tap your name and <b>Join</b>. It works once, so use it there.</p>` : ''}
+      ${isIOS ? '<p class="wl-note">No “Add to Home Screen”? Open this page in Safari.</p>' : ''}</div>
+      <button class="btn primary big" data-act="wlhere">${pc ? 'Use it on this computer' : 'Use it here instead'}</button>`
+    : `<div class="card"><h2 class="wl-title" id="wlTitle" tabindex="-1">Get started</h2>
+      <ol><li><b>New here?</b> Type your first name and tap <b>Start our gift list</b>.<br><b>Got a code?</b> Type it in, tap <b>Join the family list</b>, then tap your name and <b>Join</b>.</li>
+      <li>Tap the big <b>+</b> to add a gift and pick who it’s for.</li>
+      ${isKid() ? '' : '<li>To share your list, open <b>Settings</b> and tap <b>Invite someone</b>.</li>'}
+      <li>Gift for someone on the list with you? <b>Show a fake</b> or <b>Hide it</b> keeps it secret.</li></ol></div>
+      <button class="btn primary big" data-act="wlgo">Get started</button>`;
+  w.innerHTML = `<div class="wl-box"><div class="wl-head"><img src="/icon.svg?v=${APP.build}" alt="" width="84" height="84"><h1>PresentPulse</h1><p>Christmas gifts, sorted. Together.</p></div>${body}</div>`;
+  w.classList.toggle('home', homeApp()); w.classList.add('on'); wlCover(true); w.scrollTop = 0; $('#wlTitle').focus({ preventScroll: true });
+}
+function closeWelcome() {
+  wlDone(); welcomeOn = false; const w = $('#wl'); w.classList.remove('on'); w.innerHTML = ''; wlCover(false); afterWelcome();
+}
+function afterWelcome() { if (WL_CODE && !S.key) setTimeout(peek, 50); }   // an invite link looks up its code once the card is gone
+
 /* ---------- backup ---------- */
 async function backup() {
   const ph = {}; for (const g of [...gifts(), ...wishes(), ...people().map(p => ({ photos: p.photo ? [p.photo] : [] }))]) for (const id of [...(g.photos || []), ...(g.receipt || [])]) { const d = await photoData(id); if (d) ph[id] = d; }
@@ -1053,6 +1094,9 @@ document.addEventListener('click', async ev => {
     case 'restore': return $('#restoreFile').click();
     case 'update': return checkUpdates();
     case 'report': return report();
+    case 'welcome': return showWelcome();
+    case 'wlhere': return showWelcome(true);
+    case 'wlgo': return closeWelcome();
     case 'renamefam': {
       return openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Family list name</h2><span></span></div><div class="form"><input id="fName" class="inp bigtxt" maxlength="40" value="${esc(S.hh ? S.hh.name : '')}" autofocus></div><div class="sh-foot"><button class="btn primary big" data-act="renameGo">Save</button></div>`);
     }
@@ -1117,7 +1161,8 @@ if ('serviceWorker' in navigator) {
 const jm = location.pathname.match(/^\/j\/([A-Za-z0-9]+)/);
 if (jm && S.key) { history.replaceState(null, '', '/'); toast('This phone is already on a family list'); }
 render();
-if (jm && !S.key) setTimeout(peek, 50);
+if (S.key) wlDone();   // already on a list: never new, even after signing out
+if (!S.key && !wlSeen() && !signBackLink()) showWelcome(); else afterWelcome();
 if (S.key) sync();
 // ask the browser to keep our storage (so the sign-in key is not cleared to save space)
 if (S.key && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

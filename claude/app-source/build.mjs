@@ -20,7 +20,10 @@ const sw = src('sw.js').split('__BUILD__').join(B);
 const manifest = src('manifest.json').split('__BUILD__').join(B);
 const out = { app: 'presentpulse', build: B, label: ver.label || '', html, sw, manifest, icon_svg: src('icon.svg'), i192: png('icon-192.png', 'i192'), i512: png('icon-512.png', 'i512'), apple: png('apple-touch-icon.png', 'apple'), files: {} };
 const dist = path.join(here, 'dist'); fs.mkdirSync(dist, { recursive: true });
-fs.writeFileSync(path.join(dist, 'app.json'), JSON.stringify(out));
+// plain ASCII: the updater cuts the file into 50,000-character parts, and an emoji split across two parts fails the install
+const text = JSON.stringify(out).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+if (JSON.stringify(JSON.parse(text)) !== JSON.stringify(out)) throw new Error('ascii copy differs');
+fs.writeFileSync(path.join(dist, 'app.json'), text);
 fs.writeFileSync(path.join(dist, 'build.txt'), B + '\n');
 fs.writeFileSync(path.join(dist, 'index.html'), html);
 fs.writeFileSync(path.join(dist, 'sw.js'), sw);

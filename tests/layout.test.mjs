@@ -32,6 +32,7 @@ const CHECK = () => {
 for (const width of [375, 390]) {
   const p = await b.newPage({ viewport: { width, height: 812 } });
   p.on('pageerror', e => { fails++; console.log('  FAIL page error', e.message); });
+  await p.addInitScript(() => localStorage.setItem('pp.welcome', '1'));
   await p.goto(s.base + '/'); await p.fill('#wName', 'Jeff'); await p.click('text=Start our gift list'); await p.waitForSelector('#nav:not([hidden])');
   await p.evaluate(() => { const A = window.__presentpulse; const y = new Date().getFullYear();
     const ids = ['Leslie', 'Emily', 'Grandma Margaret', 'Benjamin', 'Uncle Christopher'].map((n, i) => { const id = 'px' + i; A.change('person', { id, name: n, emoji: i === 1 ? '🎅' : '', app: i === 0 }); return id; });

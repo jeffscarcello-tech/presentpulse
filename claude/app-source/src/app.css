@@ -238,3 +238,23 @@ input,select,textarea{font-size:max(16px,1em)}
 .linkhint{margin-top:2px}
 .kidrow{margin-top:12px}.kidnote{background:var(--chip);border-radius:12px;padding:8px 12px;font-weight:700}
 .kidtag{font-size:.72rem;font-weight:800;background:#e6eefb;color:#2b5d9b;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+
+/* first-time welcome card. In the Home Screen app it starts lower, clear of the frosted strip */
+.wl{display:none;position:fixed;inset:0;z-index:50;overflow-y:auto;background:var(--bg);color:var(--ink);padding:calc(env(safe-area-inset-top,0px) + 28px) 18px calc(var(--safe-b) + 20px)}
+.wl.on{display:block}.wl.home{padding-top:calc(env(safe-area-inset-top,0px) + 40px)}
+.wl .wl-box{max-width:480px;margin:0 auto}
+.wl .wl-head{text-align:center;margin-bottom:18px}
+.wl .wl-head h1{font-size:2.1rem;color:var(--wlred);margin-top:6px}
+.wl .wl-head p{color:var(--muted);margin:4px 0 0}
+.wl .card{gap:4px;margin-bottom:16px}
+.wl .card .wl-title{font-size:1.35rem;line-height:1.25;outline:none}
+.wl ol{margin:0;padding-left:26px}
+.wl li{font-size:17px;line-height:1.4;margin:10px 0}
+.wl b{font-weight:800}
+.wl .wl-host{overflow-wrap:anywhere}
+.wl .wl-note{color:var(--muted);font-size:15px;line-height:1.4;margin:8px 0 0}
+.wl .wl-note b{color:var(--ink)}
+.wl .wl-code{display:block;font:800 2rem/1.2 ui-monospace,Menlo,monospace;letter-spacing:.2em;color:var(--wlred);margin:4px 0 6px}
+/* the brand red is too dim to read on the dark look */
+:root{--wlred:var(--red)}:root[data-theme=dark]{--wlred:#ff7a82}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--wlred:#ff7a82}}

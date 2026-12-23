@@ -24,19 +24,21 @@ async function run(width) {
   console.log(`--- ${width}px`);
   const s = await start();
   const browser = await chromium.launch();
-  const mk = async () => {
+  const mk = async (card) => {
     const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, serviceWorkers: 'allow' });
+    if (!card) await ctx.addInitScript(() => localStorage.setItem('pp.welcome', '1'));   // no welcome card (see welcome.test.mjs)
     const page = await ctx.newPage(); const errs = [];
     page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
     return { ctx, page, errs };
   };
-  const jeff = await mk(), les = await mk();
+  const jeff = await mk(true), les = await mk();
   const J = jeff.page, L = les.page;
   const syncNow = p => p.evaluate(() => window.__presentpulse.sync());
   const giftNames = p => p.$$eval('.list .gift .gname', els => els.map(e => e.textContent.trim()));
 
   // Jeff starts a list
   await J.goto(s.base + '/');
+  await J.click('[data-act=wlhere]'); await J.click('[data-act=wlgo]');   // first time: through the welcome card
   ok(await J.isVisible('text=Start our gift list'), 'welcome screen');
   await J.fill('#wName', 'Jeff'); await J.click('text=Start our gift list');
   await J.waitForSelector('#nav:not([hidden])');

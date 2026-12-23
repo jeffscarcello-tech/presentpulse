@@ -16,6 +16,7 @@ async function run(width) {
   const browser = await chromium.launch();
   const mk = async (ua) => {
     const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, ...(ua ? { userAgent: ua } : {}) });
+    await ctx.addInitScript(() => localStorage.setItem('pp.welcome', '1'));   // no welcome card (see welcome.test.mjs)
     const page = await ctx.newPage(); const errs = [];
     page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
     return { ctx, page, errs };
