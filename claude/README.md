@@ -8,6 +8,12 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - Every version: new build name in version.json (no apostrophes in the label). The build name is the service-worker cache name (`presentpulse-<build>`) and is shown in Settings.
 - `window.__presentpulse` exposes internals for tests.
 
+## Welcome card (first time only)
+- `#wl` in index.html, showWelcome/closeWelcome in app.js. Browser: Home Screen steps for that phone (or both on a computer), then Get started. Home Screen icon: straight to Get started. Then the usual name / code screen.
+- Shown when there is no sign-in and no `pp.welcome` flag, never on a sign-back link (`/j/CODE?m=`). The flag is set by the Get started button, or once signed in. Note pp.v1 is saved even before sign-in, so it does not mean "has used the app".
+- An invite code shows on the first card (the icon has its own storage and loses the link). The code is only looked up after the card closes.
+- Way back: Settings > Show the welcome card. Other tests set `pp.welcome` so the card stays away.
+
 ## Data and sync
 - Kid logins (L3): see Recent changes 2026-12-10. Hidden types are KID_HIDDEN_TYPES in loader.txt.
 - A family list (household) is made by the first phone. Others join with a one-time 6-letter code, QR or link `/j/CODE?p=<personId>`. No accounts or passwords; each device has its own key (stored hashed on the server).
@@ -37,6 +43,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - `node tests/server.test.mjs`: real Worker code on an SQLite stand-in.
 - `node tests/browser.test.mjs`: Jeff and Leslie phones (separate storage), 390 and 1280 px, including offline and secrets.
 - `node tests/layout.test.mjs`: every screen and popup at 375 and 390 px; fails on sideways overflow, things off screen, buttons sticking out, cut text, typing boxes under 16 px.
+- `node tests/welcome.test.mjs`: the welcome card per phone kind, first time only, invite codes.
 - `node tests/signback.test.mjs`: a signed-out phone gets back on the same login, no twin.
 - `node tests/search.test.mjs`: typing in the gift search keeps the same box, focus, letters and spot on screen (390 and 1280 px).
 - `JSQR=<path to jsqr> node tests/qr.test.cjs`: QR codes decode.
@@ -45,6 +52,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- 2026-12-23 pp-dec23-t24: first-time welcome card (see Welcome card above) and Settings > Show the welcome card. build.mjs now writes app.json as plain ASCII, so an emoji can't be split between two stored parts and fail an install.
 - 2026-12-17 pp-dec17-t23: the last card on a list (its Bought/Wrapped label) was under the big + button. The page now has 164 px of room at the bottom (was 84), so the last card scrolls clear of the +. tests/layout.test.mjs checks the last card on Gifts, Wishes, People and Later sits above the +.
 - 2026-12-15 loader L4: Jeff's links never filled price or picture. Most were Amazon (no og/JSON-LD tags) and two were Google ad links. unfurl() now reads Amazon page parts, microdata, unwraps ad/redirect links, retries with a desktop browser, sniffs picture type. App unchanged (still pp-dec15-t22). Server tests cover Amazon (captcha then desktop), Amazon phone page, a.co, Google ad + microdata.
 - 2026-12-15 pp-dec15-t22: Leslie's phone lost its saved sign-in (server still had her; iPhone keeps the Home Screen app's storage apart from Safari's), and Invite someone skipped people already on the app. Now Invite someone has "Signed out? Sign them back in" (🔑 name chips, link `/j/CODE?m=<memberId>`, tells them to use the Home Screen icon). The join screen lists people already on the app first (tap your name to sign back in), typing a name that matches one signs that person back in instead of making a twin, iPhone Safari warns that signing in there does not sign in the Home Screen app, and the Home Screen welcome explains it needs its own sign-in. The app asks for persistent storage once signed in. No server change. tests/signback.test.mjs.
