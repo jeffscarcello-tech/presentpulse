@@ -22,7 +22,7 @@ Updated 2026-12-25 (t25).
 ## Waiting on Jeff
 - Layout fixes (t25): on the iPhone, check the picked tab and Delete are easy to read in the dark look, turn the phone sideways in People > pencil > Make a cartoon look, and check the top bar and + still look right from the Home Screen icon.
 - Welcome card (t24): once on the iPhone, open Settings > Show the welcome card from Safari and follow the Share steps for real. A test browser can't prove those.
-- Live site: his answer on the blocked Cloudflare read (card in the layout thread).
+- Live site: he allowed the Cloudflare read on 2026-12-25, but the permission check still blocked it (3 tries). Waiting on how he wants to go on: he does it in the Cloudflare dashboard with written steps, or it waits.
 - Scroll to the bottom of a gift list (after Settings shows pp-dec17-t23) and say if the last gift's Bought/Wrapped label is clear of the + now.
 - Paste an Amazon link (and any other store) into a gift and say if the price and picture fill in now (L4). Not tried against real Amazon yet; if Amazon blocks Cloudflare the picture may still be missing.
 - Type in the gift search on the iPhone (after Settings shows pp-dec15-t21) and say if it still bounces. t19 bounced from the 2nd letter; t20 was worse.
