@@ -12,7 +12,8 @@ const STATUS = { bought: { n: 'Bought', s: 'Bought' }, list: { n: 'On the list',
 const SORTS = [['new', 'Newest first'], ['old', 'Oldest first'], ['high', 'Price: high to low'], ['low', 'Price: low to high'], ['name', 'Name A to Z'], ['person', 'Person'], ['status', 'Status']];
 const DECOYS = ['A lump of coal', 'Dirty socks', 'One used sock', 'A potato', 'Fruitcake from 1987', 'An empty box', 'A pet rock', 'Expired coupons', 'Belly button lint', 'Half a sandwich', 'A very ugly sweater', 'Socks with holes', 'A rubber band ball', 'A single mitten', 'Last year’s calendar', 'A bag of sand', 'A broken umbrella', 'Half-used toothpaste', 'An IOU', 'A twig', 'A participation trophy', 'A box of air', 'Cold leftovers', 'A wet noodle', 'Reindeer droppings', 'A re-gifted candle'];
 const EMOJIS = ['', '🎅', '🤶', '🧑‍🎄', '🧝', '🧝‍♀️', '⛄', '☃️', '🦌', '🐻‍❄️', '🐧', '🧸', '🎄', '⭐', '🍪', '🍭', '🎀', '🔔', '🐶', '🐱', '👶', '👧', '👦', '👩', '👨', '👵', '👴', '🦊', '🦄', '🐰', '⚽', '🏒', '🎮', '🎨', '🎸', '📚'];
-const COLORS = ['#b3202a', '#1e6b3c', '#c98a12', '#2b5d9b', '#7b3fa0', '#c2185b', '#00796b', '#6d4c41'];
+const OLD_GOLD = '#c98a12', GOLD = '#946000', colOf = c => c === OLD_GOLD ? GOLD : c;   // white letters could not be read on the first gold
+const COLORS = ['#b3202a', '#1e6b3c', GOLD, '#2b5d9b', '#7b3fa0', '#c2185b', '#00796b', '#6d4c41'];
 
 /* ---------- state ---------- */
 const blank = () => ({ key: '', me: '', hh: null, members: [], seq: 0, gifts: {}, people: {}, wishes: {}, queue: {}, photoQ: {}, ui: { tab: 'gifts', year: thisYear(), person: '', status: 'all', q: '', carryOff: {} }, prefs: { snow: true, theme: 'auto', lastFor: [] } });
@@ -47,7 +48,7 @@ function avatar(p, size = 34) {
   if (p.photo) return `<img class="av avp" data-ph="${esc(p.photo)}" alt="" style="width:${size}px;height:${size}px">`;
   if (p.look) { const svg = lookSVG(p.look, 'head'); if (svg) return `<span class="av avl" style="width:${size}px;height:${size}px">${svg}</span>`; }
   let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) | 0;
-  const col = p.color || COLORS[Math.abs(h) % COLORS.length];
+  const col = colOf(p.color) || COLORS[Math.abs(h) % COLORS.length];
   return `<span class="av" style="width:${size}px;height:${size}px;background:${p.emoji ? 'var(--chip)' : col};font-size:${Math.round(size * (p.emoji ? .6 : .45))}px">${p.emoji ? p.emoji : esc((p.name || '?').slice(0, 1).toUpperCase())}</span>`;
 }
 function xmasLine() {
@@ -234,10 +235,12 @@ function render() {
   fitTop();
 }
 
+const sumB = t => `<b${t.length > 8 ? ' class="long"' : ''}>${t}</b>`;   // big totals get smaller digits so they stay in their box
 function fitTop() {   // the header is fixed (sticky headers come out blurry on iPhone); leave room for it
   const h = $('#top'); document.body.style.paddingTop = h && !h.hidden ? h.offsetHeight + 'px' : '0px';
 }
 addEventListener('resize', fitTop);
+if (window.ResizeObserver) new ResizeObserver(fitTop).observe($('#top'), { box: 'border-box' });   // the bar can change height without a resize
 addEventListener('orientationchange', () => setTimeout(fitTop, 300));
 function welcomeView() {
   const code = (location.pathname.match(/^\/j\/([A-Za-z0-9]+)/) || [])[1] || '';
@@ -345,8 +348,8 @@ function giftsParts() {
   ${returnsBanner()}
   ${showCarry ? `<div class="banner"><b>${carry.length} gift${carry.length > 1 ? 's' : ''} from past years never got bought</b><span>Bring them onto the ${y} list?</span><div class="row"><button class="btn green" data-act="carry">Pick gifts</button><button class="btn ghost" data-act="carryOff">No thanks</button></div></div>` : ''}
   <div class="sum">
-    <div><b>${money(pt.spent)}</b><span>spent</span></div>
-    <div><b>${money(Math.max(0, pt.planned - pt.spent))}</b><span>still to buy</span></div>
+    <div>${sumB(money(pt.spent))}<span>spent</span></div>
+    <div>${sumB(money(Math.max(0, pt.planned - pt.spent)))}<span>still to buy</span></div>
     <div><b>${pt.n}</b><span>gift${pt.n === 1 ? '' : 's'}</span></div>
   </div>
   <div class="chips wrap">
@@ -379,7 +382,7 @@ function emptyGifts() {
 
 function peopleView() {
   const y = S.ui.year, T = totals(y), ps = people();
-  return `<div class="sum"><div><b>${money(T.spent)}</b><span>spent in ${y}</span></div><div><b>${money(T.planned)}</b><span>planned total</span></div><div><b>${T.n}</b><span>gifts</span></div></div>
+  return `<div class="sum"><div>${sumB(money(T.spent))}<span>spent in ${y}</span></div><div>${sumB(money(T.planned))}<span>planned total</span></div><div><b>${T.n}</b><span>gifts</span></div></div>
   <div class="ptools"><p class="muted small pad">${S.ui.reorder ? 'Tap the arrows to move people up or down. Everyone sees the same order.' : 'A gift for several people is split evenly between them.'}</p>
   ${ps.length > 1 ? `<button class="btn small ${S.ui.reorder ? 'green' : 'ghost'}" data-act="reorder">${S.ui.reorder ? '✓ Done' : '↕ Reorder'}</button>` : ''}</div>
   <div class="list">${ps.map((p, i) => {
@@ -447,6 +450,7 @@ function settingsView() {
 function openSheet(html, cls = '', key = '') {
   const sh = $('#sheet'), same = key && sh.classList.contains('on') && sh.dataset.key === key;
   const old = same ? $('#sheetBody .form') : null, y = old ? old.scrollTop : 0;
+  if (!sh.classList.contains('on')) $('#toast').classList.remove('on');   // an old message must not cover a new form
   sh.className = 'sheet on ' + cls; sh.dataset.key = key; $('#sheetBody').innerHTML = html; document.body.classList.add('noscroll');
   if (same) { const f = $('#sheetBody .form'); if (f) f.scrollTop = y; }
   hydratePhotos(sh); const f = $('[autofocus]', sh); if (!same && f && matchMedia('(pointer:fine)').matches) f.focus({ preventScroll: true });
@@ -576,7 +580,7 @@ function drawEditor() {
       <div class="photos" id="eReceipt">${photoThumbs(d.receipt, 'receipt')}<label class="addph">🧾<span>Add</span><input type="file" accept="image/*" multiple hidden data-ph="receipt"></label></div>
       <label class="lbl" for="eNote">Note</label><textarea id="eNote" class="inp" rows="3" maxlength="1000" placeholder="Size, colour, link, gift receipt…">${esc(d.note)}</textarea>
       <div class="lbl">Reminder (warranty, event day, return by…)</div>
-      <div class="two"><input id="eRemTitle" class="inp" maxlength="80" placeholder="e.g. Warranty ends" value="${esc(d.remTitle)}"><input id="eRemDate" class="inp" type="date" value="${esc(d.remDate)}"></div>
+      <div class="two"><input id="eRemTitle" class="inp" maxlength="80" placeholder="e.g. Warranty" aria-label="Reminder for" value="${esc(d.remTitle)}"><input id="eRemDate" class="inp" type="date" aria-label="Reminder date" value="${esc(d.remDate)}"></div>
       <div class="row even"><button class="btn ghost small" data-act="ecal">📅 My calendar</button><button class="btn ghost small" data-act="egcal">Google Calendar</button></div>
       <label class="lbl" for="eYear">Christmas year</label><select id="eYear" class="inp">${[...new Set([...years(), thisYear() + 1, Number(d.year) || thisYear()])].sort((a, b) => b - a).map(y => `<option ${Number(d.year) === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
     </div>
@@ -687,8 +691,8 @@ function drawPerson() {
     <div class="lbl">Or pick a Christmas face</div>
     <div class="emojis">${EMOJIS.map(e => `<button class="${!d.photo && !d.look && d.emoji === e ? 'on' : ''}" data-act="pemoji" data-id="${e}" aria-label="${e || 'First letter'}">${e || avatar(Object.assign({}, d, { emoji: '', photo: '' }), 30)}</button>`).join('')}</div>
     <div class="lbl">Colour</div>
-    <div class="colors">${COLORS.map(c => `<button class="${(d.color || '') === c ? 'on' : ''}" data-act="pcolor" data-id="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}</div>
-    ${d.member ? `<p class="muted small">${esc(d.name)} uses PresentPulse.</p>` : `<div class="rowx"><span>Uses PresentPulse<br><span class="muted small">Lets you keep gifts secret from them</span></span><button class="toggle ${d.app ? 'on' : ''}" data-act="papp"><i></i></button></div>`}
+    <div class="colors">${COLORS.map(c => `<button class="${colOf(d.color || '') === c ? 'on' : ''}" data-act="pcolor" data-id="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}</div>
+    ${d.member ? `<p class="muted small">${esc(d.name)} uses PresentPulse.</p>` : `<div class="rowx"><span>Uses PresentPulse<br><span class="muted small">Lets you keep gifts secret from them</span></span><button class="toggle ${d.app ? 'on' : ''}" data-act="papp" aria-pressed="${!!d.app}" aria-label="Uses PresentPulse"><i></i></button></div>`}
   </div>
   <div class="sh-foot"><button class="btn primary big" data-act="psave">Save</button>
   ${!P.isNew && !d.member && d.id !== myPerson() ? `<button class="btn ghost danger wide" data-act="pdelete">Remove ${esc(d.name)}</button>` : ''}</div>`, '', 'person:' + P.d.id);
