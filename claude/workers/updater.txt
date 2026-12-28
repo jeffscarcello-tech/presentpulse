@@ -1,12 +1,12 @@
 // PresentPulse updater: installs app builds from GitHub (test/app.json + test/build.txt) into the site database.
 // This .txt file is the source: edit it directly. Copied from the github-auto-updater pattern.
-const UPDATER = 'u1';
+const UPDATER = 'u2';
 const REPO = 'jeffscarcello-tech/presentpulse';
 const BRANCH = 'main';
 const PART = 50000;
 const APP_KIND = 'presentpulse';
 let GH_TOKEN = '';   // optional secret GH_TOKEN (read-only token) if the GitHub repo is private
-const SITES = [ { name: 'test', dir: 'test', db: 'TEST_DB' } ];   // later: { name: 'live', dir: 'live', db: 'LIVE_DB' }
+const SITES = [ { name: 'test', dir: 'test', db: 'TEST_DB' }, { name: 'live', dir: 'live', db: 'LIVE_DB' } ];   // live/ is only changed after Jeff's yes
 
 async function getText(path, ref) {
   const headers = { 'Cache-Control': 'no-cache' };
