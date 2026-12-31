@@ -935,13 +935,14 @@ async function quietUpdateCheck() {
   try {
     const b = await liveBuild(); if (!b || b === APP.build) return;
     if (S.updTo && S.updTo.build === b && Date.now() - S.updTo.at < 120000 && !S.updTo.retried) { S.updTo.retried = true; save(); applyUpdate(b); return; }
-    if (S.updSeen === b) return; S.updSeen = b; save();
-    const bn = $('#updbar'); bn.innerHTML = `A new version is ready (${esc(b)}) <button class="btn small primary" id="updNow">Update now</button>`; bn.hidden = false;
+    if (S.updSeen === b) return; const news = await WhatsNew.get(b); if (S.updSeen === b) return; S.updSeen = b; save();
+    const bn = $('#updbar'); bn.innerHTML = `<span>A new version is ready${news.length ? '' : ' (' + esc(b) + ')'}</span> <button class="btn small primary" id="updNow">Update now</button>`; WhatsNew.banner(bn, bn.firstElementChild, news); bn.hidden = false;
     $('#updNow').onclick = () => applyUpdate(b);
   } catch (e) {}
 }
 function afterUpdateNote() {
-  if (S.updTo && S.updTo.build === APP.build) { toast('Updated to ' + APP.build + ' 🎉'); delete S.updTo; save(); }
+  const told = WhatsNew.after(() => welcomeOn);
+  if (S.updTo && S.updTo.build === APP.build) { if (!told) toast('Updated to ' + APP.build + ' 🎉'); delete S.updTo; save(); }
   else if (S.updTo && Date.now() - S.updTo.at > 120000) { delete S.updTo; save(); }
 }
 

@@ -1,4 +1,5 @@
 // Runs the real loader.txt Worker in Node with an SQLite stand-in for D1. Used by the tests.
+import './no-news.mjs';
 import fs from 'fs'; import path from 'path'; import http from 'http'; import { fileURLToPath } from 'url';
 import { DatabaseSync } from 'node:sqlite';
 const here = path.dirname(fileURLToPath(import.meta.url));
