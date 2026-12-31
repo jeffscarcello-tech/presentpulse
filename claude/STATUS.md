@@ -1,6 +1,6 @@
 # PresentPulse status
 
-Updated 2026-12-31 (t26 on the test site: what's new list; live still t25).
+Updated 2026-12-31 (t26 on both sites: what's new list; Jeff's yes).
 
 ## Installed
 - TEST site: https://presentpulsetest.jeffscarcello.workers.dev (Worker `presentpulsetest`, loader L4)
@@ -12,7 +12,7 @@ Updated 2026-12-31 (t26 on the test site: what's new list; live still t25).
 - LIVE site: https://presentpulse.shotpulse.app (Worker `presentpulse`, loader L4, same file as test). Made 2026-12-28 with Jeff's yes. Database: D1 `presentpulse` (id 87a195d8-25d6-4d9a-b5bd-3dae46419db0), its own data (see Waiting on Jeff). No ADMIN_PASSWORD on purpose: /admin then refuses every password. The workers.dev address is off. Never change `live/` without Jeff's yes to that build.
 
 ## Newest files
-- App build: pp-dec31-t26 (what's new list) in test/; pp-dec25-t25 (Layout check fixes) in live/. Works with loader L4.
+- App build: pp-dec31-t26 (what's new list), in test/ and live/ (identical files). Works with loader L4.
 - App source: claude/app-source/src (build with build.mjs). Cartoon looks are in src/look.js.
 - Site Worker source: claude/workers/loader.txt = L4, deployed to presentpulsetest 2026-12-15 21:00 UTC with Jeff's yes (SHA-256 0271c566...4edc, read back and matched; ADMIN_PASSWORD and DB bindings kept). /api/health shows L4.
 - Updater source: claude/workers/updater.txt = u2, deployed 2026-12-28 (SHA-256 6f31df94...8a9f, read back and matched; HOOK_SECRET and cron kept). Test: tests/updater.test.mjs.
