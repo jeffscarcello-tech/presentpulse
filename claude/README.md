@@ -36,6 +36,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - Limits are named constants at the top of the file.
 
 ## Updates
+- **What's new** (Dec 31 2026): every new version needs an entry at the top of `claude/app-source/news.json`: none to three short, plain lines on what users can now do or what is fixed. Behind-the-scenes changes: leave the list empty (`"t": []`). The build stops when the entry is missing. The lines show above Update now, and once after updating (`claude/app-source/whatsnew.js`); new people see nothing. No server part: the build adds the lines to the end of `sw.js`, and an older page reads them there. Test: `node tests/whatsnew.test.mjs`; the other tests switch the list off.
 - Push test/app.json + test/build.txt to main (live/ the same way, only after Jeff's yes to that build). presentpulse-updater installs within 5 minutes (or about 20 seconds with the webhook). Phones show "A new version is ready" with Update now; Settings has Check for updates.
 - Webhook (optional, Jeff in browser): repo Settings > Webhooks > Add webhook. Payload URL https://presentpulse-updater.jeffscarcello.workers.dev/hook, content type application/json, secret = HOOK_SECRET (in project memory), just the push event.
 
@@ -56,6 +57,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- Dec 31 2026, `pp-dec31-t26` (t26): **what's new**. Up to three plain lines above Update now, and once after updating.
 - 2026-12-28 live site: presentpulse.shotpulse.app with build t25 and loader L4, updater u2. Going live from now on = copy the approved test/app.json and build.txt to live/ on main.
 - 2026-12-25 pp-dec25-t25: layout check. Dark look: picked tab, picked choice, Delete, invite code and More were too dim (now --wlred and --gtxt). Sideways phone (max-height 500 px): pop-up buttons sit in one row so the form has room; the cartoon look builder had no room at all and now shows the figure beside the choices; tabs and + stay clear of the notch. Small buttons are 44 px (or have a 44 px tap area). Big totals shrink to fit (.long). Messages let taps through except Undo, and close when a form opens. fitTop also follows the bar with a ResizeObserver. First gold avatar colour is darker (old saved #c98a12 is shown as #946000).
 - 2026-12-23 pp-dec23-t24: first-time welcome card (see Welcome card above) and Settings > Show the welcome card. build.mjs now writes app.json as plain ASCII, so an emoji can't be split between two stored parts and fail an install.

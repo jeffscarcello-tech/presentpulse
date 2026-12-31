@@ -1,6 +1,6 @@
 # PresentPulse status
 
-Updated 2026-12-28 (live site made with t25).
+Updated 2026-12-31 (t26 on the test site: what's new list; live still t25).
 
 ## Installed
 - TEST site: https://presentpulsetest.jeffscarcello.workers.dev (Worker `presentpulsetest`, loader L4)
@@ -12,11 +12,11 @@ Updated 2026-12-28 (live site made with t25).
 - LIVE site: https://presentpulse.shotpulse.app (Worker `presentpulse`, loader L4, same file as test). Made 2026-12-28 with Jeff's yes. Database: D1 `presentpulse` (id 87a195d8-25d6-4d9a-b5bd-3dae46419db0), its own data (see Waiting on Jeff). No ADMIN_PASSWORD on purpose: /admin then refuses every password. The workers.dev address is off. Never change `live/` without Jeff's yes to that build.
 
 ## Newest files
-- App build: pp-dec25-t25 (label: Layout check fixes), in test/ and live/ (identical files). Works with loader L4.
+- App build: pp-dec31-t26 (what's new list) in test/; pp-dec25-t25 (Layout check fixes) in live/. Works with loader L4.
 - App source: claude/app-source/src (build with build.mjs). Cartoon looks are in src/look.js.
 - Site Worker source: claude/workers/loader.txt = L4, deployed to presentpulsetest 2026-12-15 21:00 UTC with Jeff's yes (SHA-256 0271c566...4edc, read back and matched; ADMIN_PASSWORD and DB bindings kept). /api/health shows L4.
 - Updater source: claude/workers/updater.txt = u2, deployed 2026-12-28 (SHA-256 6f31df94...8a9f, read back and matched; HOOK_SECRET and cron kept). Test: tests/updater.test.mjs.
-- Next build: t26.
+- Next build: t27.
 - Tests: tests/screens.test.mjs (layout checker: 43 screens and pop-ups, 774 looks, 320 to 1280 px, upright and sideways, light and dark, with and without a notch), tests/layout-check.mjs + tests/layout-selftest.mjs (the checker and its own test), tests/update.test.mjs (old version updates to the new one), tests/server.test.mjs (91 checks), tests/browser.test.mjs (136 checks per size, 390 and 1280 px), tests/welcome.test.mjs (welcome card, 360/390/1280 px, light and dark, 229 checks), tests/layout.test.mjs (every screen and popup at 375/390 px, plus last card clear of the + button, 56 checks), tests/search.test.mjs (search screen: nothing moves while typing, 390 and 1280 px, 39 checks), tests/signback.test.mjs (sign someone back in, 390 and 1280 px, 46 checks), tests/qr.test.cjs (needs jsqr; not run for t6, QR code unchanged)
 
 ## Waiting on Jeff
