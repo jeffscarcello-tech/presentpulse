@@ -917,7 +917,7 @@ async function storageLine() {
 }
 
 /* ---------- updates (server decides; see pwa-update-check) ---------- */
-async function liveBuild() { const r = await fetch('/api/health?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('server'); return (await r.json()).build; }
+async function liveBuild() { const r = await fetch('/api/health?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('server'); return WhatsNew.now((await r.json()).build); }
 async function applyUpdate(build) {
   save(); S.updTo = { build, at: Date.now() }; save();
   try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await Promise.race([reg.update(), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
