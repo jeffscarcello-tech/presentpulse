@@ -1,5 +1,5 @@
 'use strict';
-/* PresentPulse: Christmas gift tracker shared between two phones. */
+/* PresentPulse: gift tracker (Christmas, birthdays and more) shared between two phones. */
 const APP = { build: '__BUILD__', name: 'PresentPulse', support: 'presentpulse@shotpulse.app' };
 const LS = 'pp.v1';
 const $ = (s, r = document) => r.querySelector(s);
@@ -11,12 +11,14 @@ const TYPES = { xmas: { e: '🎁', n: 'Christmas' }, santa: { e: '🎅', n: 'San
 const STATUS = { bought: { n: 'Bought', s: 'Bought' }, list: { n: 'On the list', s: 'To buy' }, wrapped: { n: 'Wrapped', s: 'Wrapped' } };   // shown in this order
 const SORTS = [['new', 'Newest first'], ['old', 'Oldest first'], ['high', 'Price: high to low'], ['low', 'Price: low to high'], ['name', 'Name A to Z'], ['person', 'Person'], ['status', 'Status']];
 const DECOYS = ['A lump of coal', 'Dirty socks', 'One used sock', 'A potato', 'Fruitcake from 1987', 'An empty box', 'A pet rock', 'Expired coupons', 'Belly button lint', 'Half a sandwich', 'A very ugly sweater', 'Socks with holes', 'A rubber band ball', 'A single mitten', 'Last year’s calendar', 'A bag of sand', 'A broken umbrella', 'Half-used toothpaste', 'An IOU', 'A twig', 'A participation trophy', 'A box of air', 'Cold leftovers', 'A wet noodle', 'Reindeer droppings', 'A re-gifted candle'];
+const FAKES = id => id === 'xmas' ? DECOYS : DECOYS.filter(x => !/coal|Reindeer|Fruitcake/.test(x));   // the Christmas jokes stay at Christmas
+const fakeFor = d => { const L = FAKES(occOf(d)); return L[Math.floor(Math.random() * L.length)]; };
 const EMOJIS = ['', '🎅', '🤶', '🧑‍🎄', '🧝', '🧝‍♀️', '⛄', '☃️', '🦌', '🐻‍❄️', '🐧', '🧸', '🎄', '⭐', '🍪', '🍭', '🎀', '🔔', '🐶', '🐱', '👶', '👧', '👦', '👩', '👨', '👵', '👴', '🦊', '🦄', '🐰', '⚽', '🏒', '🎮', '🎨', '🎸', '📚'];
 const OLD_GOLD = '#c98a12', GOLD = '#946000', colOf = c => c === OLD_GOLD ? GOLD : c;   // white letters could not be read on the first gold
 const COLORS = ['#b3202a', '#1e6b3c', GOLD, '#2b5d9b', '#7b3fa0', '#c2185b', '#00796b', '#6d4c41'];
 
 /* ---------- state ---------- */
-const blank = () => ({ key: '', me: '', hh: null, members: [], seq: 0, gifts: {}, people: {}, wishes: {}, queue: {}, photoQ: {}, ui: { tab: 'gifts', year: thisYear(), person: '', status: 'all', q: '', carryOff: {} }, prefs: { snow: true, theme: 'auto', lastFor: [] } });
+const blank = () => ({ key: '', me: '', hh: null, members: [], seq: 0, gifts: {}, people: {}, wishes: {}, queue: {}, photoQ: {}, ui: { tab: 'gifts', occ: 'xmas', year: thisYear(), person: '', status: 'all', q: '', carryOff: {} }, prefs: { snow: true, theme: 'auto', lastFor: [] } });
 let S = blank();
 try { const t = JSON.parse(localStorage.getItem(LS) || 'null'); if (t) S = Object.assign(blank(), t, { ui: Object.assign(blank().ui, t.ui), prefs: Object.assign(blank().prefs, t.prefs) }); } catch (e) {}
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('Phone storage is full'); } };
@@ -195,7 +197,7 @@ async function sync() {
 }
 
 /* ---------- money math ---------- */
-function yearGifts(y) { return gifts().filter(g => !g.later && Number(g.year) === Number(y)); }
+function yearGifts(y, id = S.ui.occ || 'xmas') { return gifts().filter(g => !g.later && Number(g.year) === Number(y) && occOf(g) === id); }
 function totals(y) {
   const by = {}; let spent = 0, planned = 0, n = 0;
   for (const g of yearGifts(y)) {
@@ -210,26 +212,28 @@ function totals(y) {
   return { by, spent, planned, n };
 }
 function years() {
-  const s = new Set([thisYear(), Number(S.ui.year)]); gifts().forEach(g => { if (g.year) s.add(Number(g.year)); });
+  const s = new Set([thisYear(), Number(S.ui.year)]); gifts().forEach(g => { if (g.year && occOf(g) === (S.ui.occ || 'xmas')) s.add(Number(g.year)); });
   return [...s].sort((a, b) => b - a);
 }
-function carryList(y) { return gifts().filter(g => !g.later && !g.fake && g.status === 'list' && Number(g.year) < Number(y)); }
+function carryList(y) { return gifts().filter(g => !g.later && !g.fake && g.status === 'list' && Number(g.year) < Number(y) && occOf(g) === (S.ui.occ || 'xmas')); }
+const carryKey = y => (S.ui.occ === 'xmas' ? '' : S.ui.occ) + y;
 
 /* ---------- rendering ---------- */
 function render() {
   document.documentElement.dataset.theme = S.prefs.theme;
   document.body.classList.toggle('snow', !!S.prefs.snow);
+  checkOcc(); paintOcc(); const ox = $('#occs') ? $('#occs').scrollLeft : 0;
   if (!S.key) { $('#app').innerHTML = welcomeView(); $('#nav').hidden = true; $('#fab').hidden = true; $('#top').hidden = true; fitTop(); return; }
   $('#top').hidden = false; $('#nav').hidden = false;
   $('#famname').textContent = S.hh ? S.hh.name : 'PresentPulse';
   $('#yearbtn').textContent = S.ui.year + ' ▾';
-  $('#xmas').textContent = xmasLine();
+  $('#xmas').textContent = occLine(curOcc());
   setNet(net);
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.ui.tab));
   if (S.ui.tab !== 'people' && S.ui.reorder) S.ui.reorder = false;
   $('#fab').hidden = S.ui.tab === 'settings' || !!S.ui.reorder;
   const v = { gifts: giftsView, wishes: wishesView, people: peopleView, later: laterView, settings: settingsView }[S.ui.tab] || giftsView;
-  $('#app').innerHTML = v();
+  $('#app').innerHTML = v(); occScroll(ox);
   hydratePhotos($('#app'));
   const sr = $('#sheet').dataset.key === 'search' && $('#sres'); if (sr) { sr.innerHTML = searchResults(); hydratePhotos(sr); }   // a tap or a sync while searching
   fitTop();
@@ -247,12 +251,12 @@ function welcomeView() {
   return `<div class="welcome">
     <div class="wlogo"><img src="/icon.svg?v=${APP.build}" alt="" width="96" height="96"></div>
     <h1>PresentPulse</h1>
-    <p class="tag">Christmas gifts, sorted. Together.</p>
+    <p class="tag">Every gift, sorted. Together.</p>
     <div class="card">
       <h2>New here?</h2>
       <label class="lbl" for="wName">Your first name</label>
       <input id="wName" autocapitalize="words" class="inp" maxlength="30" autocomplete="given-name" placeholder="e.g. Jeff">
-      <button class="btn primary big" data-act="create">🎄 Start our gift list</button>
+      <button class="btn primary big" data-act="create">🎁 Start our gift list</button>
     </div>
     <div class="card">
       <h2>Got a code?</h2>
@@ -265,7 +269,7 @@ function welcomeView() {
   </div>`;
 }
 
-function giftCard(g) {
+function giftCard(g, tag) {
   const t = TYPES[g.type] || TYPES.xmas, mine = g.by === S.me;
   const forTxt = (g.for || []).map(personName).join(', ') || 'No one yet';
   const ph = (g.photos || [])[0];
@@ -276,10 +280,11 @@ function giftCard(g) {
   let rem = g.remDate ? `<span class="tagx">📅 ${esc(g.remTitle || 'Reminder')} ${esc(fmtDate(g.remDate))}</span>` : '';
   if (g.returned) rem += `<span class="tagx">↩ Returned</span>`;
   else if (g.returnBy && !g.kept) { const dd = daysUntil(g.returnBy); rem += `<span class="tagx ${dd <= 7 ? 'due' : ''}">↩ Return by ${esc(fmtDate(g.returnBy))}${dd >= 0 && dd <= 14 ? ' (' + (dd === 0 ? 'today' : dd + 'd') + ')' : dd < 0 ? ' (passed)' : ''}</span>`; }
+  if (tag === true) rem = occTag(g) + rem;
   if (g.link && !g.fake) rem += `<a class="tagx lnk" href="${esc(g.link)}" target="_blank" rel="noopener" data-act="link">🔗 Link</a>`;
   return `<div class="gift s-${g.status}${g.returned ? ' returned' : ''}" data-act="open" data-id="${g.id}">
     ${thumb}
-    <div class="gmain"><div class="gname">${g.type !== 'xmas' ? `<span title="${t.n}">${t.e}</span> ` : ''}${esc(g.name || 'Gift')}</div>
+    <div class="gmain"><div class="gname">${t !== TYPES.xmas ? `<span title="${t.n}">${t.e}</span> ` : ''}${esc(g.name || 'Gift')}</div>
       <div class="gsub"><span class="favs">${(g.for || []).slice(0, 4).map(id => avatar(S.people[id], 18)).join('')}</span>for ${esc(forTxt)}${g.store ? ' · ' + esc(g.store) : ''}</div>
       ${secret || rem ? `<div class="gtags">${secret}${rem}</div>` : ''}</div>
     <div class="gright">${g.fake ? '' : priceHtml(g)}
@@ -325,11 +330,13 @@ function searchResults() {
   const q = S.ui.q.trim();
   if (!q) return `<p class="muted center pad">Type a gift, a person, a store or a word from a note.</p>`;
   const L = sortGifts(searchGifts(yearGifts(S.ui.year), q), S.ui.sort || 'new');
-  return L.length ? `<p class="muted small pad">${L.length} gift${L.length === 1 ? '' : 's'} in ${esc(S.ui.year)}</p><div class="list">${L.map(giftCard).join('')}</div>` : `<div class="empty"><div class="big">🔍</div>Nothing matches.</div>`;
+  const other = sortGifts(searchGifts(gifts().filter(g => !g.later && occOf(g) !== S.ui.occ), q), 'new').slice(0, 40);   // did we already get one for another occasion?
+  const more = other.length ? `<h2 class="h">On your other occasions</h2><div class="list">${other.map(g => giftCard(g, true)).join('')}</div>` : '';
+  return L.length ? `<p class="muted small pad">${L.length} gift${L.length === 1 ? '' : 's'} in ${esc(S.ui.year)}</p><div class="list">${L.map(g => giftCard(g)).join('')}</div>` + more : more || `<div class="empty"><div class="big">🔍</div>Nothing matches.</div>`;
 }
 function giftsView() {
   const P = giftsParts();
-  return `<div id="gtop">${P.top}</div>
+  return `${occBar()}<div id="gtop">${P.top}</div>
   <div class="search"><span class="qwrap"><button id="qbtn" class="inp qbtn${S.ui.q ? ' has' : ''}" data-act="search">🔍 ${S.ui.q ? esc(S.ui.q) : 'Search gifts'}</button>${S.ui.q ? `<button class="qclear" data-act="qclear" aria-label="Clear search">✕</button>` : ''}</span><label class="sortbox"><span>Sort</span><select id="sort" class="inp" aria-label="Sort gifts">${SORTS.map(([k, n]) => `<option value="${k}" ${(S.ui.sort || 'new') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
   <div class="list" id="glist">${P.list}</div>`;
 }
@@ -341,11 +348,13 @@ function giftsParts() {
   list = searchGifts(list, S.ui.q);
   sortGifts(list, S.ui.sort || 'new');
   const pt = S.ui.person ? (T.by[S.ui.person] || { spent: 0, planned: 0, n: 0 }) : { spent: T.spent, planned: T.planned, n: T.n };
-  const carry = carryList(y), showCarry = carry.length && !S.ui.carryOff[y] && Number(y) >= thisYear();
+  const carry = carryList(y), showCarry = carry.length && !S.ui.carryOff[carryKey(y)] && Number(y) >= thisYear();
   const others = S.members.filter(m => m.id !== S.me).length;
+  const here = occPeople(S.ui.occ, y);
   const top = `
-  ${!others && !S.ui.inviteOff && !isKid() ? `<div class="banner gold"><b>🎄 Invite your partner</b><span>Share the list so you both see gifts update live.</span><div class="row"><button class="btn primary" data-act="invite">Invite</button><button class="btn ghost" data-act="inviteOff">Later</button></div></div>` : ''}
+  ${!others && !S.ui.inviteOff && !isKid() ? `<div class="banner gold"><b>💌 Invite your partner</b><span>Share the list so you both see gifts update live.</span><div class="row"><button class="btn primary" data-act="invite">Invite</button><button class="btn ghost" data-act="inviteOff">Later</button></div></div>` : ''}
   ${returnsBanner()}
+  ${nudgeBanner()}
   ${showCarry ? `<div class="banner"><b>${carry.length} gift${carry.length > 1 ? 's' : ''} from past years never got bought</b><span>Bring them onto the ${y} list?</span><div class="row"><button class="btn green" data-act="carry">Pick gifts</button><button class="btn ghost" data-act="carryOff">No thanks</button></div></div>` : ''}
   <div class="sum">
     <div>${sumB(money(pt.spent))}<span>spent</span></div>
@@ -354,13 +363,13 @@ function giftsParts() {
   </div>
   <div class="chips wrap">
     <button class="chip ${!S.ui.person ? 'on' : ''}" data-act="fperson" data-id="">Everyone</button>
-    ${people().map(p => `<button class="chip ${S.ui.person === p.id ? 'on' : ''}" data-act="fperson" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}
-    <button class="chip add" data-act="newperson">+ Person</button>
+    ${here.map(p => `<button class="chip ${S.ui.person === p.id ? 'on' : ''}" data-act="fperson" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}
+    <button class="chip add" data-act="${!isKid() && people().some(p => !inOcc(p, S.ui.occ)) ? 'occppl' : 'newperson'}">+ Person</button>
   </div>
   <div class="seg">
     ${[['all', 'All'], ['bought', 'Bought'], ['list', 'To buy'], ['wrapped', 'Wrapped']].map(([k, n]) => `<button class="${S.ui.status === k ? 'on' : ''}" data-act="fstatus" data-id="${k}">${n}</button>`).join('')}
   </div>`;
-  return { top, list: list.length ? list.map(giftCard).join('') : emptyGifts() };
+  return { top, list: list.length ? list.map(g => giftCard(g)).join('') : emptyGifts() };
 }
 function dueReturns() { return gifts().filter(g => g.returnBy && !g.kept && !g.returned && !g.fake && daysUntil(g.returnBy) <= 14 && daysUntil(g.returnBy) >= -3).sort((a, b) => a.returnBy.localeCompare(b.returnBy)); }
 function returnsBanner() {
@@ -377,14 +386,17 @@ function returnsSheet() {
 }
 function emptyGifts() {
   if (S.ui.q || S.ui.status !== 'all') return `<div class="empty"><div class="big">🔍</div>Nothing matches.</div>`;
-  return `<button class="empty tapadd" data-act="addgift"><span class="big">🎁</span><b>No gifts yet${S.ui.person ? ' for ' + esc(personName(S.ui.person)) : ''}</b><span>Tap the present or the big <b>+</b> to add one. Just a name is enough.</span></button>`;
+  const o = curOcc();
+  if (o.id !== 'xmas' && !isKid() && !occPeople(o.id).length) return `<button class="empty tapadd" data-act="occppl"><span class="big">${esc(o.emoji)}</span><b>Nobody on ${esc(o.name)} yet</b><span>Tap to pick the people. You can bring over anyone you already have.</span></button>`;
+  return `<button class="empty tapadd" data-act="addgift"><span class="big">${o.id === 'xmas' ? '🎁' : esc(o.emoji)}</span><b>No gifts yet${S.ui.person ? ' for ' + esc(personName(S.ui.person)) : ''}</b><span>Tap the present or the big <b>+</b> to add one. Just a name is enough.</span></button>`;
 }
 
 function peopleView() {
-  const y = S.ui.year, T = totals(y), ps = people();
-  return `<div class="sum"><div>${sumB(money(T.spent))}<span>spent in ${y}</span></div><div>${sumB(money(T.planned))}<span>planned total</span></div><div><b>${T.n}</b><span>gifts</span></div></div>
-  <div class="ptools"><p class="muted small pad">${S.ui.reorder ? 'Tap the arrows to move people up or down. Everyone sees the same order.' : 'A gift for several people is split evenly between them.'}</p>
-  ${ps.length > 1 ? `<button class="btn small ${S.ui.reorder ? 'green' : 'ghost'}" data-act="reorder">${S.ui.reorder ? '✓ Done' : '↕ Reorder'}</button>` : ''}</div>
+  const y = S.ui.year, T = totals(y), o = curOcc(), each = o.when === 'each', ps = occPeople(o.id, y), many = occs().length > 1 && !isKid();
+  if (each) ps.sort((a, b) => (nextDay(o, a) || '9').localeCompare(nextDay(o, b) || '9'));   // next one first
+  return `${occBar()}<div class="sum"><div>${sumB(money(T.spent))}<span>spent in ${y}</span></div><div>${sumB(money(T.planned))}<span>planned total</span></div><div><b>${T.n}</b><span>gifts</span></div></div>
+  <div class="ptools"><p class="muted small pad">${S.ui.reorder ? 'Tap the arrows to move people up or down. Everyone sees the same order.' : each ? 'The next one is at the top. Tap ✏️ to change a date.' : 'A gift for several people is split evenly between them.'}</p>
+  ${ps.length > 1 && !each ? `<button class="btn small ${S.ui.reorder ? 'green' : 'ghost'}" data-act="reorder">${S.ui.reorder ? '✓ Done' : '↕ Reorder'}</button>` : ''}</div>
   <div class="list">${ps.map((p, i) => {
     if (S.ui.reorder) return `<div class="person reord">${avatar(p, 44)}<div class="gmain"><div class="gname">${esc(p.name)}</div></div>
       <button class="icon mv" data-act="pmove" data-id="${p.id}" data-dir="-1" aria-label="Move ${esc(p.name)} up" ${i === 0 ? 'disabled' : ''}>▲</button><button class="icon mv" data-act="pmove" data-id="${p.id}" data-dir="1" aria-label="Move ${esc(p.name)} down" ${i === ps.length - 1 ? 'disabled' : ''}>▼</button></div>`;
@@ -392,26 +404,35 @@ function peopleView() {
     return `<div class="person" data-act="fpersonGo" data-id="${p.id}">${avatar(p, 44)}
       <div class="gmain"><div class="gname">${esc(p.name)}${p.id === myPerson() ? ' <span class="muted small">(you)</span>' : ''}${p.kid ? '<span class="kidtag">Kid</span>' : ''}</div>
       <div class="gsub">${t.n} gift${t.n === 1 ? '' : 's'} · ${money(t.spent)} spent of ${money(t.planned)}</div>
+      ${each ? whenLine(o, p) : ''}
       <div class="bar"><i style="width:${pct}%"></i></div></div>
       <button class="icon" data-act="editperson" data-id="${p.id}" aria-label="Edit ${esc(p.name)}">✏️</button></div>`;
   }).join('')}</div>
   ${T.by._none ? `<p class="muted small pad">${T.by._none.n} gift(s) not for anyone yet: ${money(T.by._none.planned)}</p>` : ''}
-  <button class="btn ghost wide" data-act="newperson">+ Add a person</button>`;
+  ${!ps.length && o.id !== 'xmas' ? `<button class="empty tapadd" data-act="${isKid() ? 'newperson' : 'occppl'}"><span class="big">${esc(o.emoji)}</span><b>Nobody on ${esc(o.name)} yet</b><span>Tap to pick the people. You can bring over anyone you already have.</span></button>` : ''}
+  ${many ? `<button class="btn ghost wide" data-act="occppl">👪 Choose who’s on ${esc(o.name)}</button>` : ''}
+  <button class="btn ghost wide" data-act="newperson">+ Add a ${many ? 'new ' : ''}person</button>`;
+}
+function whenLine(o, p) {
+  const d = nextDay(o, p); if (!d) return '<div class="gsub">No date yet</div>';
+  const n = daysUntil(d), note = dayNote(o, p, d); return `<div class="gsub"><b class="${n <= 21 ? 'soon' : ''}">${esc(shortDay(d))}</b> · ${sleeps(n)}${note ? ' · ' + note : ''}</div>`;
 }
 
 function laterView() {
   const L = gifts().filter(g => g.later).sort((a, b) => b.updated - a.updated);
   const rem = [];
   gifts().forEach(g => { if (g.remDate && g.remDate >= today()) rem.push({ g, date: g.remDate, title: g.remTitle || 'Reminder', e: '📅' }); if (g.returnBy && !g.kept && !g.returned && g.returnBy >= addDays(today(), -3)) rem.push({ g, date: g.returnBy, title: 'Return by', e: '↩' }); });
+  occs().forEach(o => upcoming(o, 90).forEach(u => rem.push({ o, date: u.date, title: o.when === 'each' ? nameList(u.people.map(p => p.name)) : o.name, e: o.emoji })));
+  const many = occs().length > 1;
   rem.sort((a, b) => a.date.localeCompare(b.date)); rem.length = Math.min(rem.length, 15);
   return `<h2 class="h">💡 Saved for later</h2>
-  <p class="muted small pad">Ideas for another time. Tap “Add to ${S.ui.year}” when it is time to buy.</p>
+  <p class="muted small pad">Ideas for another time. Tap “Add to ${many ? 'list' : S.ui.year}” when it is time to buy.</p>
   ${L.length ? `<button class="btn ghost wide addidea" data-act="addlater">💡 Add an idea for later</button>` : ''}
   <div class="list">${L.length ? L.map(g => `<div class="gift" data-act="open" data-id="${g.id}">${(g.photos || [])[0] ? `<img class="thumb" data-ph="${esc(g.photos[0])}" alt="">` : `<span class="thumb te">💡</span>`}
-     <div class="gmain"><div class="gname">${esc(g.name)}</div><div class="gsub">for ${esc((g.for || []).map(personName).join(', ') || 'anyone')}${g.cost && !g.fake ? ' · ' + money(g.cost) : ''}</div></div>
-     ${g.fake ? '' : `<button class="btn small green" data-act="unlater" data-id="${g.id}">Add to ${S.ui.year}</button>`}</div>`).join('') : `<button class="empty tapadd" data-act="addlater"><span class="big">💡</span><b>No saved ideas yet</b><span>Tap the light bulb to jot one down for later, or tap <b>Save for later</b> in any gift.</span></button>`}</div>
+     <div class="gmain"><div class="gname">${esc(g.name)}</div><div class="gsub">for ${esc((g.for || []).map(personName).join(', ') || 'anyone')}${g.cost && !g.fake ? ' · ' + money(g.cost) : ''}</div>${many ? `<div class="gtags">${occTag(g)}</div>` : ''}</div>
+     ${g.fake ? '' : `<button class="btn small green" data-act="unlater" data-id="${g.id}">Add to ${many ? 'list' : S.ui.year}</button>`}</div>`).join('') : `<button class="empty tapadd" data-act="addlater"><span class="big">💡</span><b>No saved ideas yet</b><span>Tap the light bulb to jot one down for later, or tap <b>Save for later</b> in any gift.</span></button>`}</div>
   <h2 class="h">📅 Coming up</h2>
-  <div class="list">${rem.length ? rem.map(x => `<div class="gift" data-act="open" data-id="${x.g.id}"><span class="thumb te">${x.e}</span><div class="gmain"><div class="gname">${esc(x.title)}</div><div class="gsub">${esc(fmtDate(x.date))} · ${esc(x.g.name)}</div></div></div>`).join('') : `<div class="empty small">Warranty dates, event days and return-by dates show here.</div>`}</div>`;
+  <div class="list">${rem.length ? rem.map(x => x.o ? `<div class="gift" data-act="occgo" data-id="${esc(x.o.id)}"><span class="thumb te">${esc(x.e)}</span><div class="gmain"><div class="gname">${esc(x.title)}</div><div class="gsub">${esc(fmtDate(x.date))} · ${x.o.when === 'each' ? esc(x.o.name) + ' · ' : ''}${sleeps(daysUntil(x.date))}</div></div></div>` : `<div class="gift" data-act="open" data-id="${x.g.id}"><span class="thumb te">${x.e}</span><div class="gmain"><div class="gname">${esc(x.title)}</div><div class="gsub">${esc(fmtDate(x.date))} · ${esc(x.g.name)}</div></div></div>`).join('') : `<div class="empty small">Warranty dates, event days and return-by dates show here.</div>`}</div>`;
 }
 
 function settingsView() {
@@ -421,6 +442,8 @@ function settingsView() {
     ${isKid() ? '<p class="muted small">You have a kid login. Grown-ups can invite people.</p>' : `<button class="btn primary wide" data-act="invite">💌 Invite someone</button>`}
     <button class="btn ghost wide" data-act="device">📱 Use on another phone or computer</button>
   </div>
+  ${isKid() ? '' : `<h2 class="h">🎉 Occasions</h2>
+  <div class="card"><div class="muted small">${occs().map(o => esc(o.emoji + ' ' + o.name)).join(', ')}</div><button class="btn ghost wide" data-act="occlist">Add or change occasions</button></div>`}
   <h2 class="h">✨ Look</h2>
   <div class="card">
     <div class="seg">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button class="${S.prefs.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${n}</button>`).join('')}</div>
@@ -455,7 +478,7 @@ function openSheet(html, cls = '', key = '') {
   if (same) { const f = $('#sheetBody .form'); if (f) f.scrollTop = y; }
   hydratePhotos(sh); const f = $('[autofocus]', sh); if (!same && f && matchMedia('(pointer:fine)').matches) f.focus({ preventScroll: true });
 }
-function closeSheet() { $('#sheet').className = 'sheet'; $('#sheet').dataset.key = ''; $('#sheetBody').innerHTML = ''; document.body.classList.remove('noscroll'); E = null; W = null; LB = null; }
+function closeSheet() { $('#sheet').className = 'sheet'; $('#sheet').dataset.key = ''; $('#sheetBody').innerHTML = ''; document.body.classList.remove('noscroll'); E = null; W = null; LB = null; O = null; OP = null; }
 
 /* gift editor */
 let E = null, W = null;
@@ -468,7 +491,7 @@ function wishesView() {
   const sorter = (a, b) => personName(a.for).localeCompare(personName(b.for)) || (b.updated - a.updated);
   open.sort(sorter); taken.sort(sorter);
   return `<h2 class="h">🌟 Wish lists</h2>
-  <p class="muted small pad">Everyone adds what they would love. Tap <b>Add to gifts</b> to put a wish on your gift list. The person who wished never sees that it was picked.</p>
+  <p class="muted small pad">Everyone adds what they would love. Wishes work for every occasion. Tap <b>Add to gifts</b> to put one on your gift list. The person who wished never sees that it was picked.</p>
   <div class="chips wrap">
     <button class="chip ${!f ? 'on' : ''}" data-act="wfilter" data-id="">Everyone</button>
     ${people().map(p => `<button class="chip ${f === p.id ? 'on' : ''}" data-act="wfilter" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}
@@ -543,18 +566,20 @@ function secretTarget(forIds) {
 function editGift(id, preset) {
   const g = id ? S.gifts[id] : null;
   if (g && g.fake) return showDecoy(g);
-  const d = g ? JSON.parse(JSON.stringify(g)) : Object.assign({ id: 'g' + uid(), name: '', for: S.ui.person ? [S.ui.person] : (S.prefs.lastFor || []).filter(x => S.people[x] && !S.people[x].deleted), cost: '', type: 'xmas', status: 'bought', photos: [], receipt: [], store: '', note: '', remDate: '', remTitle: '', year: Number(S.ui.year), later: false, secretMode: 'decoy', decoy: DECOYS[Math.floor(Math.random() * DECOYS.length)] }, preset || {});
+  const d = g ? JSON.parse(JSON.stringify(g)) : Object.assign({ id: 'g' + uid(), name: '', for: S.ui.person ? [S.ui.person] : (S.prefs.lastFor || []).filter(x => S.people[x] && !S.people[x].deleted && inOcc(S.people[x], S.ui.occ)), cost: '', type: S.ui.occ, status: 'bought', photos: [], receipt: [], store: '', note: '', remDate: '', remTitle: '', year: Number(S.ui.year), later: false, secretMode: 'decoy', decoy: fakeFor({ type: S.ui.occ }) }, preset || {});
   d.photos = d.photos || []; d.receipt = d.receipt || [];
   if (!d.secretMode) d.secretMode = d.secretFor ? 'decoy' : 'decoy';
   if (g && !g.secretFor) d.secretMode = secretTarget(d.for || []) ? 'none' : 'decoy';
   if (g && g.secretFor) d.secretMode = g.secretMode || 'decoy';
-  if (!d.decoy) d.decoy = DECOYS[Math.floor(Math.random() * DECOYS.length)];
+  if (!d.decoy) d.decoy = fakeFor(d);
   if (!g) { const t = secretTarget(d.for || []); if (t && t.kid) d.secretMode = 'hide'; }
   E = { isNew: !g, d, more: !!(g && (g.store || g.note || g.remDate || (g.receipt || []).length)) };
   drawEditor();
 }
 function drawEditor() {
-  const d = E.d, st = secretTarget(d.for);
+  const d = E.d, st = secretTarget(d.for), oid = occOf(d), ol = occs(), all = people();
+  if (!ol.some(o => o.id === oid)) ol.push(occBy(oid));
+  const near = E.allPpl ? all : all.filter(p => inOcc(p, oid) || d.for.includes(p.id)), rest = all.length - near.length, joins = d.for.map(x => S.people[x]).filter(p => p && !p.deleted && !inOcc(p, oid));
   openSheet(`
   <div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${E.isNew ? (d.later ? 'Idea for later 💡' : 'Add a gift') : 'Edit gift'}</h2><span></span></div>
   <div class="form">
@@ -565,10 +590,12 @@ function drawEditor() {
         ${d.for.length > 1 ? `<div class="muted small" id="eSplit"></div>` : ''}</div>
       <div><div class="lbl">Status</div><div class="seg v">${Object.keys(STATUS).map(k => `<button class="${d.status === k ? 'on' : ''}" data-act="estatus" data-id="${k}">${STATUS[k].n}</button>`).join('')}</div></div>
     </div>
-    ${isKid() ? '' : `<div class="lbl">Kind of gift</div>
+    ${ol.length > 1 ? `<label class="lbl" for="eOcc">Occasion</label><select id="eOcc" class="inp">${ol.map(o => `<option value="${esc(o.id)}" ${o.id === oid ? 'selected' : ''}>${esc(o.emoji)} ${esc(o.name)}</option>`).join('')}</select>` : ''}
+    ${isKid() || oid !== 'xmas' ? '' : `<div class="lbl">Kind of gift</div>
     <div class="seg type">${Object.keys(TYPES).map(k => `<button class="${d.type === k ? 'on' : ''}" data-act="etype" data-id="${k}">${TYPES[k].e} ${TYPES[k].n}</button>`).join('')}</div>`}
     <div class="lbl">For</div>
-    <div class="chips wrap" id="eFor">${people().map(p => `<button class="chip ${d.for.includes(p.id) ? 'on' : ''}" data-act="efor" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}<button class="chip add" data-act="eaddperson">+ Person</button></div>
+    <div class="chips wrap" id="eFor">${near.map(p => `<button class="chip ${d.for.includes(p.id) ? 'on' : ''}" data-act="efor" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}${rest > 0 ? `<button class="chip add" data-act="emoreppl">${near.length ? rest + ' more…' : 'Pick from ' + rest + ' people'}</button>` : ''}<button class="chip add" data-act="eaddperson">+ Person</button></div>
+    ${joins.length ? `<p class="muted small pad">${esc(nameList(joins.map(p => p.name)))} will be added to ${esc(occBy(oid).name)} too.</p>` : ''}
     <div class="lbl">Photos</div>
     <div class="photos" id="ePhotos">${photoThumbs(d.photos, 'photos')}<label class="addph">📷<span>Add</span><input type="file" accept="image/*" multiple hidden data-ph="photos"></label></div>
     ${d.status !== 'list' ? returnRow(d) : ''}
@@ -582,14 +609,14 @@ function drawEditor() {
       <div class="lbl">Reminder (warranty, event day, return by…)</div>
       <div class="two"><input id="eRemTitle" class="inp" maxlength="80" placeholder="e.g. Warranty" aria-label="Reminder for" value="${esc(d.remTitle)}"><input id="eRemDate" class="inp" type="date" aria-label="Reminder date" value="${esc(d.remDate)}"></div>
       <div class="row even"><button class="btn ghost small" data-act="ecal">📅 My calendar</button><button class="btn ghost small" data-act="egcal">Google Calendar</button></div>
-      <label class="lbl" for="eYear">Christmas year</label><select id="eYear" class="inp">${[...new Set([...years(), thisYear() + 1, Number(d.year) || thisYear()])].sort((a, b) => b - a).map(y => `<option ${Number(d.year) === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      <label class="lbl" for="eYear">${oid === 'xmas' ? 'Christmas year' : 'Year'}</label><select id="eYear" class="inp">${[...new Set([...years(), thisYear() + 1, Number(d.year) || thisYear()])].sort((a, b) => b - a).map(y => `<option ${Number(d.year) === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
     </div>
   </div>
   <div class="sh-foot">
     <button class="btn primary big" data-act="esave">${E.isNew ? (d.later ? '💡 Save for later' : 'Save gift') : 'Save'}</button>
     <div class="row">
       ${E.isNew ? `<button class="btn ghost" data-act="esaveadd">Save + add another</button>` : ''}
-      <button class="btn ghost" data-act="elater">${d.later ? (E.isNew ? '🎄 Put on the ' + S.ui.year + ' list' : '🎄 Back to ' + S.ui.year) : '💡 Save for later'}</button>
+      <button class="btn ghost" data-act="elater">${d.later ? (E.isNew ? occBy(oid).emoji + ' Put on the ' + yearFor(oid) + ' list' : occBy(oid).emoji + ' Back to ' + yearFor(oid)) : '💡 Save for later'}</button>
       ${E.isNew ? '' : `<button class="btn ghost danger" data-act="edelete">Delete</button>`}
     </div>
     ${!E.isNew && E.d.by ? `<div class="muted small center">Added by ${esc(memberName(E.d.by))}</div>` : ''}
@@ -656,10 +683,12 @@ function saveGift(again) {
   [...d.photos, ...d.receipt].forEach(id => { if (!S.gifts[d.id] || ![...(S.gifts[d.id].photos || []), ...(S.gifts[d.id].receipt || [])].includes(id)) S.photoQ[id] = d.id; });
   S.prefs.lastFor = d.for.slice();
   if (d.status !== 'list' && !d.boughtAt) d.boughtAt = today();
-  const wasNew = E.isNew, fromWish = E.fromWish;
+  const wasNew = E.isNew, fromWish = E.fromWish, oid = occOf(d);
+  d.for.forEach(x => { const p = S.people[x]; if (p && !p.deleted && !inOcc(p, oid)) change('person', setIn(p, oid, true)); });   // picked from another occasion: on this one too
   change('gift', d);
   if (fromWish && S.wishes[fromWish]) { change('wish', Object.assign({}, S.wishes[fromWish], { claimedBy: S.me, claimedGift: d.id })); }
-  if (!d.later && Number(d.year) !== Number(S.ui.year)) S.ui.year = Number(d.year);
+  if (!d.later && oid !== S.ui.occ && occs().some(o => o.id === oid)) setOcc(oid);
+  if (!d.later && oid === S.ui.occ && Number(d.year) !== Number(S.ui.year)) S.ui.year = Number(d.year);
   render();
   if (again) { const keep = { for: d.for.slice(), type: d.type, status: d.status, year: d.year, later: !!d.later }; editGift(null, keep); toast('Saved 🎁 Add the next one'); }
   else { closeSheet(); toast(fromWish ? 'On the gift list 🎁 (they won\u2019t know)' : wasNew ? (d.later ? 'Saved for later 💡' : 'Gift saved 🎁') : 'Saved'); }
@@ -668,7 +697,7 @@ function showDecoy(g) {
   openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Top secret 🤫</h2><span></span></div>
   <div class="form center"><div class="decoybig">${TYPES[g.type] ? TYPES[g.type].e : '🎁'}</div><h2>${esc(g.name)}</h2>
   <p>for ${esc((g.for || []).map(personName).join(', '))}</p>
-  <p class="muted">Only ${esc(memberName(g.by))} can see or change this one. No peeking! 🎅</p></div>
+  <p class="muted">Only ${esc(memberName(g.by))} can see or change this one. No peeking! ${occOf(g) === 'xmas' ? '🎅' : '🙈'}</p></div>
   <div class="sh-foot"><button class="btn primary big" data-act="close">OK, I won't peek</button></div>`);
 }
 
@@ -677,6 +706,7 @@ let P = null;
 function editPerson(id, fromEditor) {
   const p = id ? S.people[id] : null;
   P = { isNew: !p, fromEditor, d: p ? JSON.parse(JSON.stringify(p)) : { id: 'p' + uid(), name: '', emoji: '', app: false } };
+  const o = fromEditor && E ? occOf(E.d) : S.ui.occ; if (!p && o !== 'xmas') P.d.occ = { xmas: 0, [o]: 1 };   // a new person starts only where you added them
   drawPerson();
 }
 function drawPerson() {
@@ -684,18 +714,19 @@ function drawPerson() {
   openSheet(`<div class="sh-head"><button class="icon" data-act="${P.fromEditor ? 'pback' : 'close'}" aria-label="Close">✕</button><h2>${P.isNew ? 'Add a person' : 'Edit person'}</h2><span></span></div>
   <div class="form">
     <label class="lbl" for="pName">Name</label><input id="pName" autocapitalize="words" class="inp bigtxt" maxlength="30" placeholder="e.g. Emma" value="${esc(d.name)}" autofocus>
-    <div class="avpick">${avatar(d, 96)}<div class="avbtns">
+    ${personOccs(d)}
+    ${occs().length > 1 && !isKid() ? '<div class="lbl">Picture</div>' : ''}<div class="avpick">${avatar(d, 96)}<div class="avbtns">
       <button class="btn primary small" data-act="lkopen">🎨 ${d.look ? 'Change cartoon look' : 'Make a cartoon look'}</button>
       <label class="btn ghost small">📷 Use a photo<input type="file" accept="image/*" hidden data-ph="avatar"></label>
       ${d.photo ? `<button class="btn ghost small" data-act="pnophoto">Remove photo</button>` : ''}</div></div>
-    <div class="lbl">Or pick a Christmas face</div>
+    <div class="lbl">Or pick a face</div>
     <div class="emojis">${EMOJIS.map(e => `<button class="${!d.photo && !d.look && d.emoji === e ? 'on' : ''}" data-act="pemoji" data-id="${e}" aria-label="${e || 'First letter'}">${e || avatar(Object.assign({}, d, { emoji: '', photo: '' }), 30)}</button>`).join('')}</div>
     <div class="lbl">Colour</div>
     <div class="colors">${COLORS.map(c => `<button class="${colOf(d.color || '') === c ? 'on' : ''}" data-act="pcolor" data-id="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}</div>
     ${d.member ? `<p class="muted small">${esc(d.name)} uses PresentPulse.</p>` : `<div class="rowx"><span>Uses PresentPulse<br><span class="muted small">Lets you keep gifts secret from them</span></span><button class="toggle ${d.app ? 'on' : ''}" data-act="papp" aria-pressed="${!!d.app}" aria-label="Uses PresentPulse"><i></i></button></div>`}
   </div>
   <div class="sh-foot"><button class="btn primary big" data-act="psave">Save</button>
-  ${!P.isNew && !d.member && d.id !== myPerson() ? `<button class="btn ghost danger wide" data-act="pdelete">Remove ${esc(d.name)}</button>` : ''}</div>`, '', 'person:' + P.d.id);
+  ${!P.isNew && !d.member && d.id !== myPerson() ? `<button class="btn ghost danger wide" data-act="pdelete">Remove ${esc(d.name)}${occs().length > 1 ? ' from everything' : ''}</button>` : ''}</div>`, '', 'person:' + P.d.id);
 }
 /* cartoon look builder ("My look") */
 let LB = null;
@@ -740,6 +771,7 @@ function petForm(l, tiles, words, dots, bar) {
 function savePerson() {
   const d = P.d; d.name = $('#pName').value.trim();
   if (!d.name) { toast('Add a name'); return; }
+  if (d.days) Object.keys(d.days).forEach(k => { if (!validDay(d.days[k])) d.days[k] = null; });
   change('person', d);
   if (P.fromEditor && E) { E.d.for.push(d.id); const keep = E; P = null; E = keep; drawEditor(); render(); return; }
   P = null; closeSheet(); render(); toast('Saved');
@@ -878,10 +910,11 @@ function showWelcome(start) {
     : `<div class="card"><h2 class="wl-title" id="wlTitle" tabindex="-1">Get started</h2>
       <ol><li><b>New here?</b> Type your first name and tap <b>Start our gift list</b>.<br><b>Got a code?</b> Type it in, tap <b>Join the family list</b>, then tap your name and <b>Join</b>.</li>
       <li>Tap the big <b>+</b> to add a gift and pick who it’s for.</li>
+      ${isKid() ? '' : '<li>It opens on Christmas. Tap <b>+ Birthdays &amp; more</b> to add other occasions.</li>'}
       ${isKid() ? '' : '<li>To share your list, open <b>Settings</b> and tap <b>Invite someone</b>.</li>'}
       <li>Gift for someone on the list with you? <b>Show a fake</b> or <b>Hide it</b> keeps it secret.</li></ol></div>
       <button class="btn primary big" data-act="wlgo">Get started</button>`;
-  w.innerHTML = `<div class="wl-box"><div class="wl-head"><img src="/icon.svg?v=${APP.build}" alt="" width="84" height="84"><h1>PresentPulse</h1><p>Christmas gifts, sorted. Together.</p></div>${body}</div>`;
+  w.innerHTML = `<div class="wl-box"><div class="wl-head"><img src="/icon.svg?v=${APP.build}" alt="" width="84" height="84"><h1>PresentPulse</h1><p>Every gift, sorted. Together.</p></div>${body}</div>`;
   w.classList.toggle('home', homeApp()); w.classList.add('on'); wlCover(true); w.scrollTop = 0; $('#wlTitle').focus({ preventScroll: true });
 }
 function closeWelcome() {
@@ -951,7 +984,7 @@ function report() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const lines = ['What happened?', '', '', 'What did you expect?', '', '', '---', 'Build: ' + APP.build, 'Device: ' + (navigator.userAgentData && navigator.userAgentData.platform || navigator.platform || ''),
     'Opened as: ' + (standalone ? 'Home Screen app' : 'browser'), 'Screen: ' + screen.width + 'x' + screen.height + ', window ' + innerWidth + 'x' + innerHeight,
-    'Page: ' + S.ui.tab + ' ' + S.ui.year, 'Online: ' + navigator.onLine + ', sync: ' + net, 'Gifts: ' + gifts().length + ', people: ' + people().length + ', waiting: ' + Object.keys(S.queue).length,
+    'Page: ' + S.ui.tab + ' ' + S.ui.occ.slice(0, 8) + ' ' + S.ui.year, 'Online: ' + navigator.onLine + ', sync: ' + net, 'Gifts: ' + gifts().length + ', people: ' + people().length + ', waiting: ' + Object.keys(S.queue).length,
     'Time: ' + new Date().toString(), 'Browser: ' + navigator.userAgent];
   location.href = 'mailto:' + APP.support + '?subject=' + encodeURIComponent('PresentPulse problem (' + APP.build + ')') + '&body=' + encodeURIComponent(lines.join('\n'));
   setTimeout(() => toast('If no email opened, write to ' + APP.support), 1200);
@@ -975,6 +1008,7 @@ document.addEventListener('click', async ev => {
   const a = el.dataset.act, id = el.dataset.id;
   if (el.tagName === 'IMG' && a !== 'viewph') return;
   if (a === 'link') { ev.stopPropagation(); return; }   // let the link open
+  if (occTap(a, id, el)) return;
   const openCal = u => { if (u) { const w = window.open(u, '_blank'); if (!w) location.href = u; } };
   switch (a) {
     case 'create': return createFamily();
@@ -993,14 +1027,14 @@ document.addEventListener('click', async ev => {
       toast(`${g.name}: ${STATUS[next].n}`, { label: 'Undo', fn: () => { change('gift', Object.assign({}, S.gifts[id], { status: prev })); render(); } });
       return;
     }
-    case 'unlater': { ev.stopPropagation(); const g = S.gifts[id]; change('gift', Object.assign({}, g, { later: false, year: Number(S.ui.year) })); render(); toast(`Added to ${S.ui.year} 🎄`); return; }
+    case 'unlater': { ev.stopPropagation(); const g = S.gifts[id], o = occBy(occOf(g)), y = yearFor(o.id); change('gift', Object.assign({}, g, { later: false, year: y })); render(); toast(`Added to ${o.name} ${y} ${o.emoji}`); return; }
     case 'newperson': return editPerson(null, false);
     case 'editperson': ev.stopPropagation(); return editPerson(id, false);
     case 'close': return closeSheet();
     case 'search': { searchSheet(); const i = $('#sq'); if (i) { i.focus({ preventScroll: true }); const n = i.value.length; try { i.setSelectionRange(n, n); } catch (e) {} } return; }
     case 'qdone': closeSheet(); render(); return;
     case 'qclear': S.ui.q = ''; save(); render(); return;
-    case 'year': return openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>Which Christmas?</h2><span></span></div><div class="form">${[...new Set([...years(), thisYear() + 1])].sort((a, b) => b - a).map(y => { const t = totals(y); return `<button class="yearrow ${y === Number(S.ui.year) ? 'on' : ''}" data-act="pickyear" data-id="${y}"><b>${y}</b><span>${t.n} gifts · ${money(t.spent)} spent</span></button>`; }).join('')}</div>`);
+    case 'year': return openSheet(`<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${S.ui.occ === 'xmas' ? 'Which Christmas?' : esc(curOcc().name) + ': which year?'}</h2><span></span></div><div class="form">${[...new Set([...years(), thisYear() + 1])].sort((a, b) => b - a).map(y => { const t = totals(y); return `<button class="yearrow ${y === Number(S.ui.year) ? 'on' : ''}" data-act="pickyear" data-id="${y}"><b>${y}</b><span>${t.n} gifts · ${money(t.spent)} spent</span></button>`; }).join('')}</div>`);
     case 'pickyear': S.ui.year = Number(id); save(); closeSheet(); render(); return;
     case 'carry': {
       const L = carryList(S.ui.year);
@@ -1009,7 +1043,7 @@ document.addEventListener('click', async ev => {
       <div class="sh-foot"><button class="btn primary big" data-act="carryGo">Bring them over</button></div>`);
     }
     case 'carryGo': { let n = 0; $$('.checkrow input:checked').forEach(c => { const g = S.gifts[c.value]; if (g) { change('gift', Object.assign({}, g, { year: Number(S.ui.year) })); n++; } }); closeSheet(); render(); toast(`${n} gift${n === 1 ? '' : 's'} brought to ${S.ui.year}`); return; }
-    case 'carryOff': S.ui.carryOff[S.ui.year] = 1; save(); render(); return;
+    case 'carryOff': S.ui.carryOff[carryKey(S.ui.year)] = 1; save(); render(); return;
     case 'inviteOff': S.ui.inviteOff = 1; save(); render(); return;
     case 'invite': return invite(false);
     case 'device': return invite(true);
@@ -1017,7 +1051,7 @@ document.addEventListener('click', async ev => {
     case 'signBack': return signBack(id);
     case 'ikid': INVKID = !INVKID; el.classList.toggle('on', INVKID); el.setAttribute('aria-pressed', INVKID); return;
     case 'inviteGo': return inviteFor('', $('#iName').value.trim());
-    case 'share': try { await navigator.share({ title: 'PresentPulse', text: 'Join our Christmas gift list on PresentPulse 🎄', url: id }); } catch (e) { if (e.name !== 'AbortError') { await navigator.clipboard.writeText(id).catch(() => {}); toast('Link copied'); } } return;
+    case 'share': try { await navigator.share({ title: 'PresentPulse', text: 'Join our gift list on PresentPulse 🎁', url: id }); } catch (e) { if (e.name !== 'AbortError') { await navigator.clipboard.writeText(id).catch(() => {}); toast('Link copied'); } } return;
     case 'copy': try { await navigator.clipboard.writeText(id); toast('Link copied'); } catch (e) { toast(id); } return;
     /* editor */
     case 'efor': { readEditor(); E.d.for = E.d.for.includes(id) ? E.d.for.filter(x => x !== id) : [...E.d.for, id];
@@ -1027,13 +1061,13 @@ document.addEventListener('click', async ev => {
     case 'estatus': readEditor(); E.d.status = id; return drawEditor();
     case 'etype': readEditor(); E.d.type = id; return drawEditor();
     case 'esecret': readEditor(); E.d.secretMode = id; E.secretTouched = true; return drawEditor();
-    case 'ereroll': { readEditor(); let n; do { n = DECOYS[Math.floor(Math.random() * DECOYS.length)]; } while (n === E.d.decoy); E.d.decoy = n; return drawEditor(); }
+    case 'ereroll': { readEditor(); let n; do { n = fakeFor(E.d); } while (n === E.d.decoy); E.d.decoy = n; return drawEditor(); }
     case 'emore': readEditor(); E.more = !E.more; return drawEditor();
     case 'ephdel': readEditor(); E.d[el.dataset.w] = E.d[el.dataset.w].filter(x => x !== id); return drawEditor();
     case 'viewph': { const d = await photoData(id); if (d) { const w = window.open(); if (w) { w.document.write(`<title>Photo</title><body style="margin:0;background:#000"><img src="${d}" style="width:100%;height:auto">`); } } return; }
     case 'esave': return saveGift(false);
     case 'esaveadd': return saveGift(true);
-    case 'elater': { readEditor(); if (!E.d.name) { toast('Give the gift a name first'); return; } E.d.later = !E.d.later; if (!E.d.later) E.d.year = Number(S.ui.year); const was = E.d.later; saveGift(false); toast(was ? 'Saved for later 💡' : `Back on the ${S.ui.year} list`); return; }
+    case 'elater': { readEditor(); if (!E.d.name) { toast('Give the gift a name first'); return; } E.d.later = !E.d.later; if (!E.d.later) E.d.year = yearFor(occOf(E.d)); const was = E.d.later; saveGift(false); toast(was ? 'Saved for later 💡' : `Back on the ${S.ui.year} list`); return; }
     case 'edelete': {
       if (Date.now() - delArm > 3000) { delArm = Date.now(); el.textContent = 'Tap again to delete'; return; }
       const g = S.gifts[E.d.id]; closeSheet(); if (!g) return;
@@ -1054,8 +1088,8 @@ document.addEventListener('click', async ev => {
     case 'addwish': return editWish(null);
     case 'reorder': S.ui.reorder = !S.ui.reorder; save(); render(); return;
     case 'pmove': {
-      const ps = people(), i = ps.findIndex(p => p.id === id), j = i + Number(el.dataset.dir);
-      if (i < 0 || j < 0 || j >= ps.length) return;
+      const ps = people(), sh = occPeople(S.ui.occ, S.ui.year), k = sh.findIndex(p => p.id === id), to = sh[k + Number(el.dataset.dir)];   // swap with the one shown next to it
+      const i = ps.findIndex(p => p.id === id), j = to ? ps.findIndex(p => p.id === to.id) : -1; if (i < 0 || j < 0) return;
       [ps[i], ps[j]] = [ps[j], ps[i]];
       ps.forEach((p, k) => { if (p.order !== k) change('person', Object.assign({}, p, { order: k })); });
       render(); return;
@@ -1119,7 +1153,8 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'eCost') splitLine();
 });
 document.addEventListener('keydown', ev => { if (ev.target.id === 'sq' && ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } });   // keyboard Search key: just put the keyboard away
-document.addEventListener('change', ev => { if (ev.target.id === 'sort') { S.ui.sort = ev.target.value; save(); render(); } });
+document.addEventListener('change', ev => { if (ev.target.id === 'sort') { S.ui.sort = ev.target.value; save(); render(); }
+  if (ev.target.id === 'eOcc' && E) { readEditor(); const was = occOf(E.d); E.d.type = ev.target.value; E.allPpl = false; if (E.isNew && occOf(E.d) !== was) E.d.year = yearFor(occOf(E.d)); drawEditor(); } });
 /* pasting a link (into the name or link box) fills in the gift or wish */
 document.addEventListener('paste', ev => {
   const t = ev.target; if (!['eName', 'wiName', 'eLink'].includes(t.id)) return;
@@ -1147,6 +1182,8 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && ev.target.id === 'eName') { ev.preventDefault(); ev.target.blur(); }
   if (ev.key === 'Enter' && ev.target.id === 'wName') createFamily();
   if (ev.key === 'Enter' && ev.target.id === 'wCode') peek();
+  if (ev.key === 'Enter' && ev.target.id === 'opName') { ev.preventDefault(); occTap('opnew'); }
+  if (ev.key === 'Enter' && ev.target.id === 'oName') { ev.preventDefault(); ev.target.blur(); }
   if (ev.key === 'Escape' && $('#sheet').classList.contains('on')) closeSheet();
 });
 $('#sheet').addEventListener('click', ev => { if (ev.target.id === 'sheet') closeSheet(); });
@@ -1173,4 +1210,4 @@ if (S.key) sync();
 if (S.key && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 afterUpdateNote();
 setTimeout(quietUpdateCheck, 2500);
-window.__presentpulse = { get S() { return S; }, set S(v) { S = v; }, sync, render, totals, editGift, editWish, change, dueReturns, APP, QR, IDB, closeSheet };
+window.__presentpulse = { get S() { return S; }, set S(v) { S = v; }, sync, render, totals, editGift, editWish, change, dueReturns, occs, upcoming, nextDay, easterOf, hanukkahOf, RULES, APP, QR, IDB, closeSheet };

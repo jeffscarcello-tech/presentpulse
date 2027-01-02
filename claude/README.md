@@ -1,9 +1,9 @@
 # PresentPulse: how it works
 
-Christmas gift tracker that Jeff and Leslie share between their phones.
+Gift tracker (Christmas, birthdays and any other occasion) that Jeff and Leslie share between their phones.
 
 ## The app
-- One file built from claude/app-source/src: index.html, app.css, app.js, qr.js, look.js, sw.js, manifest.json, icon.svg, assets/*.png.
+- One file built from claude/app-source/src: index.html, app.css, app.js, occasions.js, qr.js, look.js, sw.js, manifest.json, icon.svg, assets/*.png.
 - Build: `node claude/app-source/build.mjs` writes dist/app.json and dist/build.txt. Copy both to test/ and push to main. Icons come from src/assets (redraw with make-icons.mjs if the logo changes), or from the previous bundle (BASE).
 - Every version: new build name in version.json (no apostrophes in the label). The build name is the service-worker cache name (`presentpulse-<build>`) and is shown in Settings.
 - `window.__presentpulse` exposes internals for tests.
@@ -13,6 +13,18 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 - Shown when there is no sign-in and no `pp.welcome` flag, never on a sign-back link (`/j/CODE?m=`). The flag is set by the Get started button, or once signed in. Note pp.v1 is saved even before sign-in, so it does not mean "has used the app".
 - An invite code shows on the first card (the icon has its own storage and loses the link). The code is only looked up after the card closes.
 - Way back: Settings > Show the welcome card. Other tests set `pp.welcome` so the card stays away.
+
+## Occasions (t28, src/occasions.js)
+- The tabs at the top of Gifts and People. Christmas is always built in; the + opens Occasions (11 ready-made ones, or make your own). Each has a name, picture, colour and a when: each person's own day, same day for everyone, or no date. Easter, Mother's Day, Father's Day, Valentine's and Hanukkah work out their own date.
+- No server change, on purpose, and old app versions ignore it all safely:
+  - An occasion is a record in the `wish` box with `occasion: 1` and `deleted: true` (so nothing older shows it as a wish). `off: true` = removed; its gifts are kept and adding it again brings them back. Ready-made ids are fixed (`occbday`, `occgrad`...) so two phones adding Birthdays get one. `occxmas` only holds `off` for Christmas.
+  - A gift's occasion is its `type`: xmas, santa, stocking = Christmas; otherwise the occasion's id. The server passes `type` on with a fake gift, so a fake shows on the right occasion. Don't move this to another field without a loader change.
+  - Who is on it: `person.occ[id]` = 1 or 0; dates: `person.days[id]` = {m, d, y optional}. Nothing set = on Christmas only. A new person starts only on the occasion where they were added.
+- Each occasion has its own totals, people and year (`ui.occ`, `ui.oy`). Someone taken off still shows while they have a gift there that year.
+- "No gift yet" banner: 21 days before, not for yourself, Not this time hides it for that year. Wishes are per person and work for every occasion. Search also shows gifts from other occasions.
+- Kid logins see the tabs but can't add or change occasions. Only Santa and stocking gifts are hidden from kid logins by the server (an Easter Bunny gift is not).
+- Selling plan (not built): one list per group of people with all occasions inside it, so occasions have no invites of their own.
+- Test: `node tests/occasions.test.mjs`.
 
 ## Data and sync
 - Kid logins (L3): see Recent changes 2026-12-10. Hidden types are KID_HIDDEN_TYPES in loader.txt.
@@ -57,6 +69,7 @@ Christmas gift tracker that Jeff and Leslie share between their phones.
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- Jan 2 2027, `pp-jan02-t28` (t28): **occasions**. Birthdays, Easter, graduations or your own, each with its own people, dates, colour and totals; bring people over from another occasion. Colours of the top bar and main buttons follow the occasion. Tagline is now "Every gift, sorted. Together." No server change.
 - Dec 31 2026, `pp-dec31-t26` (t26): **what's new**. Up to three plain lines above Update now, and once after updating.
 - 2026-12-28 live site: presentpulse.shotpulse.app with build t25 and loader L4, updater u2. Going live from now on = copy the approved test/app.json and build.txt to live/ on main.
 - 2026-12-25 pp-dec25-t25: layout check. Dark look: picked tab, picked choice, Delete, invite code and More were too dim (now --wlred and --gtxt). Sideways phone (max-height 500 px): pop-up buttons sit in one row so the form has room; the cartoon look builder had no room at all and now shows the figure beside the choices; tabs and + stay clear of the notch. Small buttons are 44 px (or have a 44 px tap area). Big totals shrink to fit (.long). Messages let taps through except Undo, and close when a form opens. fitTop also follows the bar with a ResizeObserver. First gold avatar colour is darker (old saved #c98a12 is shown as #946000).

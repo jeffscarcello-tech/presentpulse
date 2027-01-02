@@ -15,7 +15,7 @@ const base = fs.existsSync(basePath) ? JSON.parse(fs.readFileSync(basePath, 'utf
 const png = (name, key) => { const p = path.join(here, 'src', 'assets', name); if (fs.existsSync(p)) return fs.readFileSync(p).toString('base64'); if (base[key]) return base[key]; throw new Error('missing ' + name); };
 const B = ver.build;
 const news = whatsNew(here, B, 'pp.lastbuild');   // the lines at Update now (news.json)
-const js = src('qr.js') + '\n' + src('look.js') + '\n' + src('app.js');
+const js = src('qr.js') + '\n' + src('look.js') + '\n' + src('occasions.js') + '\n' + src('app.js');
 let html = src('index.html').split('__CSS__').join(src('app.css')).split('__JS__').join(js.replace(/<\/script/gi, '<\\/script'));
 html = html.split('__BUILD__').join(B).replace('</head>', () => news.head + '</head>');
 const sw = src('sw.js').split('__BUILD__').join(B) + news.sw;
