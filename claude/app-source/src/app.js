@@ -284,7 +284,7 @@ function giftCard(g, tag) {
   if (g.link && !g.fake) rem += `<a class="tagx lnk" href="${esc(g.link)}" target="_blank" rel="noopener" data-act="link">🔗 Link</a>`;
   return `<div class="gift s-${g.status}${g.returned ? ' returned' : ''}" data-act="open" data-id="${g.id}">
     ${thumb}
-    <div class="gmain"><div class="gname">${t !== TYPES.xmas ? `<span title="${t.n}">${t.e}</span> ` : ''}${esc(g.name || 'Gift')}</div>
+    <div class="gmain"><div class="gname">${t !== TYPES.xmas ? `<span title="${t.n}">${t.e}</span> ` : g.noKid ? `<span title="Hidden from kids">${occOf(g) === 'occeaster' ? '🐰' : '🙈'}</span> ` : ''}${esc(g.name || 'Gift')}</div>
       <div class="gsub"><span class="favs">${(g.for || []).slice(0, 4).map(id => avatar(S.people[id], 18)).join('')}</span>for ${esc(forTxt)}${g.store ? ' · ' + esc(g.store) : ''}</div>
       ${secret || rem ? `<div class="gtags">${secret}${rem}</div>` : ''}</div>
     <div class="gright">${g.fake ? '' : priceHtml(g)}
@@ -572,6 +572,7 @@ function editGift(id, preset) {
   if (g && !g.secretFor) d.secretMode = secretTarget(d.for || []) ? 'none' : 'decoy';
   if (g && g.secretFor) d.secretMode = g.secretMode || 'decoy';
   if (!d.decoy) d.decoy = fakeFor(d);
+  moveKind(d, d.type);
   if (!g) { const t = secretTarget(d.for || []); if (t && t.kid) d.secretMode = 'hide'; }
   E = { isNew: !g, d, more: !!(g && (g.store || g.note || g.remDate || (g.receipt || []).length)) };
   drawEditor();
@@ -593,6 +594,7 @@ function drawEditor() {
     ${ol.length > 1 ? `<label class="lbl" for="eOcc">Occasion</label><select id="eOcc" class="inp">${ol.map(o => `<option value="${esc(o.id)}" ${o.id === oid ? 'selected' : ''}>${esc(o.emoji)} ${esc(o.name)}</option>`).join('')}</select>` : ''}
     ${isKid() || oid !== 'xmas' ? '' : `<div class="lbl">Kind of gift</div>
     <div class="seg type">${Object.keys(TYPES).map(k => `<button class="${d.type === k ? 'on' : ''}" data-act="etype" data-id="${k}">${TYPES[k].e} ${TYPES[k].n}</button>`).join('')}</div>`}
+    ${kidPick(d, oid)}
     <div class="lbl">For</div>
     <div class="chips wrap" id="eFor">${near.map(p => `<button class="chip ${d.for.includes(p.id) ? 'on' : ''}" data-act="efor" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}${rest > 0 ? `<button class="chip add" data-act="emoreppl">${near.length ? rest + ' more…' : 'Pick from ' + rest + ' people'}</button>` : ''}<button class="chip add" data-act="eaddperson">+ Person</button></div>
     ${joins.length ? `<p class="muted small pad">${esc(nameList(joins.map(p => p.name)))} will be added to ${esc(occBy(oid).name)} too.</p>` : ''}
@@ -690,7 +692,7 @@ function saveGift(again) {
   if (!d.later && oid !== S.ui.occ && occs().some(o => o.id === oid)) setOcc(oid);
   if (!d.later && oid === S.ui.occ && Number(d.year) !== Number(S.ui.year)) S.ui.year = Number(d.year);
   render();
-  if (again) { const keep = { for: d.for.slice(), type: d.type, status: d.status, year: d.year, later: !!d.later }; editGift(null, keep); toast('Saved 🎁 Add the next one'); }
+  if (again) { const keep = { for: d.for.slice(), type: d.type, status: d.status, year: d.year, later: !!d.later }; if (d.noKid) keep.noKid = 1; editGift(null, keep); toast('Saved 🎁 Add the next one'); }
   else { closeSheet(); toast(fromWish ? 'On the gift list 🎁 (they won\u2019t know)' : wasNew ? (d.later ? 'Saved for later 💡' : 'Gift saved 🎁') : 'Saved'); }
 }
 function showDecoy(g) {
@@ -791,7 +793,7 @@ async function invite(forDevice) {
       <p>Who are you inviting? They get their own login on their phone and see the shared list.</p>
       ${cands.length ? `<div class="chips wrap">${cands.map(p => `<button class="chip" data-act="invitePerson" data-id="${p.id}">${avatar(p, 22)} ${esc(p.name)}</button>`).join('')}</div><div class="lbl">Or someone new</div>` : ''}
       <input id="iName" autocapitalize="words" class="inp bigtxt" maxlength="30" placeholder="e.g. Leslie">
-      <div class="rowx kidrow"><span>🧒 This is a kid<br><span class="muted small">Their app never shows Santa or stocking gifts. They can still keep their own gifts secret.</span></span><button class="toggle ${INVKID ? 'on' : ''}" data-act="ikid" aria-pressed="${INVKID}" aria-label="This is a kid"><i></i></button></div></div>
+      <div class="rowx kidrow"><span>🧒 This is a kid<br><span class="muted small">Their app never shows gifts from Santa or the Easter Bunny, or stocking gifts. They can still keep their own gifts secret.</span></span><button class="toggle ${INVKID ? 'on' : ''}" data-act="ikid" aria-pressed="${INVKID}" aria-label="This is a kid"><i></i></button></div></div>
       <div class="sh-foot"><button class="btn primary big" data-act="inviteGo">Make an invite</button></div>`);
     return;
   }
@@ -818,7 +820,7 @@ async function showInvite(pid, name, device, kid, backId) {
   let qr = ''; try { qr = QR.svg(link, 220); } catch (e) {}
   $('#sheetBody').innerHTML = `<div class="sh-head"><button class="icon" data-act="close" aria-label="Close">✕</button><h2>${device ? 'Use on another device' : backId ? 'Sign ' + esc(name) + ' back in' : 'Invite ' + esc(name)}</h2><span></span></div>
   <div class="form center">
-    ${kid && !device && !backId ? `<p class="kidnote">🧒 Kid login: ${esc(name)} won't see Santa or stocking gifts.</p>` : ''}
+    ${kid && !device && !backId ? `<p class="kidnote">🧒 Kid login: ${esc(name)} won't see gifts from Santa or the Easter Bunny, or stocking gifts.</p>` : ''}
     <p>${device ? 'On the other phone or computer, open PresentPulse and tap <b>Got a code?</b>, or scan this.' : backId ? `On ${esc(name)}'s phone, open PresentPulse from the <b>Home Screen icon</b>, type this code under <b>Got a code?</b>, then tap <b>${esc(name)}</b>.` : `Have ${esc(name)} scan this with the phone camera, or send the link.`}</p>
     <div class="qr">${qr}</div>
     <div class="bigcode">${r.code}</div>
@@ -1059,6 +1061,7 @@ document.addEventListener('click', async ev => {
       return drawEditor(); }
     case 'eaddperson': readEditor(); return editPerson(null, true);
     case 'estatus': readEditor(); E.d.status = id; return drawEditor();
+    case 'enokid': readEditor(); if (id) E.d.noKid = 1; else delete E.d.noKid; return drawEditor();
     case 'etype': readEditor(); E.d.type = id; return drawEditor();
     case 'esecret': readEditor(); E.d.secretMode = id; E.secretTouched = true; return drawEditor();
     case 'ereroll': { readEditor(); let n; do { n = fakeFor(E.d); } while (n === E.d.decoy); E.d.decoy = n; return drawEditor(); }
@@ -1154,7 +1157,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('keydown', ev => { if (ev.target.id === 'sq' && ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } });   // keyboard Search key: just put the keyboard away
 document.addEventListener('change', ev => { if (ev.target.id === 'sort') { S.ui.sort = ev.target.value; save(); render(); }
-  if (ev.target.id === 'eOcc' && E) { readEditor(); const was = occOf(E.d); E.d.type = ev.target.value; E.allPpl = false; if (E.isNew && occOf(E.d) !== was) E.d.year = yearFor(occOf(E.d)); drawEditor(); } });
+  if (ev.target.id === 'eOcc' && E) { readEditor(); const was = occOf(E.d); moveKind(E.d, ev.target.value); E.allPpl = false; if (E.isNew && occOf(E.d) !== was) E.d.year = yearFor(occOf(E.d)); drawEditor(); } });
 /* pasting a link (into the name or link box) fills in the gift or wish */
 document.addEventListener('paste', ev => {
   const t = ev.target; if (!['eName', 'wiName', 'eLink'].includes(t.id)) return;

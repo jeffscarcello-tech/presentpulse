@@ -228,7 +228,18 @@ ok((await call('/api/unfurl', { url: 'https://www.toyshop.ca/' })).status === 40
   // photo on a Santa gift is hidden from the kid
   await call('/api/photo', { id: 'phSanta', gift: 'gSanta', data: 'data:image/png;base64,' + PNG.toString('base64') }, J);
   ok((await call('/api/photo/phSanta', null, K)).status === 404 && (await call('/api/photo/phSanta', null, J)).status === 200, 'Santa gift photo hidden from kid');
-  ok((await call('/api/health')).j.loader === 'L4', 'loader L4');
+  // L5: noKid hides a gift from kids on any occasion (Easter Bunny)
+  const n5 = Date.now() + 50, bun = (o = {}) => ({ name: 'Chocolate eggs', for: [kidPerson], type: 'occeaster', cost: 9, year: y, photos: ['phBun1'], updated: n5, noKid: 1, ...o }), kidRow = async id => (await call('/api/sync', { since: 0 }, K)).j.rows.find(x => x.id === id);
+  await call('/api/photo', { id: 'phBun1', gift: 'gBun', data: 'data:image/png;base64,AAAA' }, J);
+  await call('/api/sync', { since: 0, changes: [{ id: 'gBun', kind: 'gift', data: bun() }, { id: 'gEas', kind: 'gift', data: bun({ name: 'Skipping rope', noKid: undefined, photos: [] }) }] }, J);
+  let kraw = JSON.stringify((await call('/api/sync', { since: 0 }, K)).j);
+  ok((await kidRow('gBun')).data.gone && !/Chocolate eggs|noKid/.test(kraw), 'kid never receives an Easter Bunny gift'); ok(/Skipping rope/.test(kraw), 'kid still gets a plain Easter gift');
+  ok((await call('/api/photo/phBun1', null, K)).status === 404 && (await call('/api/photo/phBun1', null, J)).status === 200, 'its photo is hidden from the kid');
+  const lb = (await call('/api/sync', { since: 0 }, L)).j.rows.find(x => x.id === 'gBun'); ok(lb && lb.data.noKid && lb.data.name === 'Chocolate eggs', 'the other grown-up sees it');
+  const kb = await call('/api/sync', { since: 0, changes: [{ id: 'gBun', kind: 'gift', data: bun({ name: 'hack', noKid: 0, updated: n5 + 99 }) }, { id: 'gKidE', kind: 'gift', data: { name: 'Painted egg', for: ['pLes'], type: 'occeaster', noKid: 1, year: y, updated: n5 } }] }, K);
+  ok(kb.j.rejected.includes('gBun'), 'kid cannot overwrite it'); ok((await kidRow('gKidE')).data.name === 'Painted egg', 'a kid cannot hide their own gift from themselves');
+  await call('/api/sync', { since: 0, changes: [{ id: 'gEas', kind: 'gift', data: bun({ name: 'Skipping rope', photos: [], updated: n5 + 5 }) }] }, J); ok((await kidRow('gEas')).data.gone, 'a gift marked later disappears from the kid');
+  ok((await call('/api/health')).j.loader === 'L5', 'loader L5');
 }
 
 // admin

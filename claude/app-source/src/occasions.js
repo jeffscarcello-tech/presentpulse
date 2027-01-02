@@ -33,6 +33,18 @@ function occs() { const x = occRec('xmas'), L = occAll().filter(r => !r.off).map
 function occBy(id) { if (id === 'xmas') return XMAS; const r = S.wishes[id]; return r && r.occasion ? occClean(r) : { id, name: 'Another occasion', emoji: '🎁', color: 'purple', when: 'none', gone: true }; }
 const curOcc = () => occBy(S.ui.occ || 'xmas');
 const occOf = g => { const t = g && g.type; return !t || TYPES[t] ? 'xmas' : t; };
+/* Gifts kids must never see (the server, L5, never sends them to a kid login): at Christmas that is the type santa or
+   stocking, anywhere else it is noKid:1, such as from the Easter Bunny. Moving a gift to another occasion keeps it hidden. */
+function moveKind(d, type) {
+  const hid = !!d.noKid || d.type === 'santa' || d.type === 'stocking'; delete d.noKid;
+  d.type = type; if (!hid) return;
+  if (occOf(d) !== 'xmas') d.noKid = 1; else if (type !== 'stocking') d.type = 'santa';
+}
+function kidPick(d, oid) {
+  if (isKid() || oid === 'xmas' || !(oid === 'occeaster' || d.noKid || S.members.some(m => m.kid))) return '';
+  const o = occBy(oid), two = oid === 'occeaster' ? [o.emoji + ' ' + esc(o.name), '🐰 Easter Bunny'] : ['Kids can see it', 'Hide from kids'];
+  return `<div class="lbl">${oid === 'occeaster' ? 'Kind of gift' : 'Kid logins'}</div><div class="seg">${two.map((n, i) => `<button class="${!!d.noKid === !!i ? 'on' : ''}" data-act="enokid" data-id="${i ? 1 : ''}">${n}</button>`).join('')}</div>${d.noKid ? '<p class="muted small pad">Kid logins never see this gift.</p>' : ''}`;
+}
 const typeFor = id => id;   // xmas's plain type has the same name as its id
 const inOcc = (p, id) => p && p.occ && id in p.occ ? !!p.occ[id] : id === 'xmas';
 const setIn = (p, id, on) => Object.assign({}, p, { occ: Object.assign({}, p.occ, { [id]: on ? 1 : 0 }) });

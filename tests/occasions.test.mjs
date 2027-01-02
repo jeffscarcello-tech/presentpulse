@@ -94,6 +94,24 @@ for (const width of [390, 1280]) {
   await sync(J); ok(await J.evaluate(() => Object.keys(window.__presentpulse.S.queue).length === 0), 'everything reached the server');
   const dates = await J.evaluate(() => { const A = window.__presentpulse; return [A.easterOf(2027), A.easterOf(2028), A.RULES.occmum(2027), A.RULES.occdad(2027), A.hanukkahOf(2026), A.hanukkahOf(2027)]; });
   ok(dates.join() === '2027-03-28,2028-04-16,2027-05-09,2027-06-20,2026-12-04,2027-12-24', 'moving dates: ' + dates);
+  // --- t29: the Easter Bunny and a kid login
+  await J.evaluate(() => { const A = window.__presentpulse; A.S.prefs.theme = 'light'; A.render(); }); await tap(J, 'occlist');
+  if (await J.isVisible('[data-act=occnew][data-id=occeaster]')) { await tap(J, 'occnew', 'occeaster'); await tap(J, 'osave'); await tap(J, 'optog', 'pe'); await tap(J, 'opsave'); } else await tap(J, 'occgo', 'occeaster');
+  await J.click('#fab'); await J.fill('#eName', 'Chocolate eggs'); ok(await J.isVisible('.lbl:has-text("Kind of gift")'), 'Easter asks the kind of gift'); await tap(J, 'enokid', '1');
+  ok(await J.inputValue('#eName') === 'Chocolate eggs' && await J.isVisible('text=Kid logins never see this gift'), 'Easter Bunny picked, name kept'); await shot(J, '17-bunny'); await tap(J, 'esave');
+  ok(/🐰/.test(await J.textContent('.gift:has-text("Chocolate eggs") .gname')), 'the bunny shows on the list'); await shot(J, '18-bunny-list');
+  await J.click('#fab'); await J.fill('#eName', 'Skipping rope'); await tap(J, 'esave'); await sync(J);
+  const kc = await J.evaluate(async () => (await (await fetch('/api/family/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-PP-Key': window.__presentpulse.S.key }, body: '{"kid":true}' })).json()).code);
+  const K = await mk(); await K.goto(s.base + '/j/' + kc); await K.waitForSelector('#jName'); await K.fill('#jName', 'Sophie'); await K.click('#joinBox >> text=Join'); await K.waitForSelector('#nav:not([hidden])'); await sync(K);
+  const kidHas = () => K.evaluate(() => JSON.stringify(window.__presentpulse.S));
+  ok(!/Chocolate eggs|noKid|"santa"/.test(await kidHas()) && /Skipping rope/.test(await kidHas()), 'the kid phone holds the plain Easter gift and nothing of the Bunny one');
+  await tap(K, 'occ', 'occeaster'); ok(!/Chocolate|Bunny|🐰/.test(await K.innerText('#app')) && await K.isVisible('.gift:has-text("Skipping rope")'), 'nothing about the Bunny on the kid screen'); await shot(K, '19-kid');
+  await K.click('#fab'); ok(!await K.isVisible('[data-act=enokid]') && !/Bunny|Santa/.test(await K.innerText('#sheetBody')), 'a kid is not shown the choice'); await tap(K, 'close');
+  await sync(J); await J.click('.gift:has-text("Chocolate eggs")'); await J.selectOption('#eOcc', 'xmas'); ok(await J.isVisible('.seg.type .on:has-text("Santa")'), 'moved to Christmas it becomes a Santa gift');
+  await J.selectOption('#eOcc', 'occbday'); ok(await J.isVisible('[data-act=enokid].on:has-text("Hide from kids")'), 'on birthdays it stays hidden'); await shot(J, '20-hide-birthday'); await tap(J, 'esave'); await sync(J); await sync(K);
+  ok(!/Chocolate eggs/.test(await kidHas()), 'still hidden after moving');
+  await J.click('.gift:has-text("Chocolate eggs")'); await tap(J, 'enokid', ''); await tap(J, 'esave'); await sync(J); await sync(K); ok(/Chocolate eggs/.test(await kidHas()), 'un-hiding shows it');
+  await J.click('.gift:has-text("Chocolate eggs")'); await tap(J, 'enokid', '1'); await tap(J, 'esave'); await sync(J); await sync(K); ok(!/Chocolate eggs/.test(await kidHas()), 'hiding it again takes it off the kid phone');
   ok(!errs.length, 'no errors: ' + errs.join(' | ')); await b.close(); await s.close();
 }
 console.log(`occasions tests: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
