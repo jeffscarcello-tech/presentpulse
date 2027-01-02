@@ -3,7 +3,7 @@
 // and runs the small sync server that keeps Jeff's and Leslie's phones in step.
 
 /* ===== Settings (plain values, safe to change) ===== */
-const LOADER = 'L4';                 // loader version, shown at /api/health
+const LOADER = 'L5';                 // loader version, shown at /api/health
 const APP_KIND = 'presentpulse';     // an app file for another app is refused
 const MAX_MEMBERS = 8;               // people (phones' owners) per family list
 const MAX_DEVICES = 20;              // phones and computers per family list
@@ -133,7 +133,7 @@ function personRecord(id, name, member, kid) {
 
 /* What one member may see of a gift. Secrets are kept on the server, never sent to the person they are hidden from. */
 const KID_HIDDEN_TYPES = ['santa', 'stocking'];   // kids never learn these exist
-const hiddenFromKid = (g, kid) => !!(kid && g && KID_HIDDEN_TYPES.includes(g.type));
+const hiddenFromKid = (g, kid) => !!(kid && g && (KID_HIDDEN_TYPES.includes(g.type) || g.noKid));   // L5: noKid = Easter Bunny and anything else a grown-up hides from kids
 function viewGift(g, me, person, kid) {
   if (hiddenFromKid(g, kid)) return { id: g.id, gone: true, updated: g.updated };
   if (!isSecretFrom(g, me, person)) return g;
@@ -258,8 +258,9 @@ async function api(request, env, url) {
         d.id = id;
         if (kind === 'gift') {
           if (isSecretFrom(old, me, person)) { rejected.push(id); continue; }   // only the giver can change a secret gift
-          if (hiddenFromKid(old, kid)) { rejected.push(id); continue; }         // a kid cannot touch a Santa or stocking gift
+          if (hiddenFromKid(old, kid)) { rejected.push(id); continue; }         // a kid cannot touch a gift hidden from kids
           if (kid && KID_HIDDEN_TYPES.includes(d.type)) d.type = 'xmas';
+          if (kid) delete d.noKid;   // only grown-ups hide gifts from kids
           d.by = old ? old.by : me;
           if (old && old.photos) {   // photos taken off the gift are deleted
             const keep = new Set([...(d.photos || []), ...(d.receipt || [])]);

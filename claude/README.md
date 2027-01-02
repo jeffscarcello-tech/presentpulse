@@ -22,12 +22,12 @@ Gift tracker (Christmas, birthdays and any other occasion) that Jeff and Leslie 
   - Who is on it: `person.occ[id]` = 1 or 0; dates: `person.days[id]` = {m, d, y optional}. Nothing set = on Christmas only. A new person starts only on the occasion where they were added.
 - Each occasion has its own totals, people and year (`ui.occ`, `ui.oy`). Someone taken off still shows while they have a gift there that year.
 - "No gift yet" banner: 21 days before, not for yourself, Not this time hides it for that year. Wishes are per person and work for every occasion. Search also shows gifts from other occasions.
-- Kid logins see the tabs but can't add or change occasions. Only Santa and stocking gifts are hidden from kid logins by the server (an Easter Bunny gift is not).
+- Kid logins see the tabs but can't add or change occasions. The server hides Santa and stocking gifts from them, and any gift with `noKid: 1` (L5). On Easter that is Kind of gift > Easter Bunny; on other occasions it is Kid logins > Hide from kids, shown when the family has a kid login. Moving a hidden gift between occasions keeps it hidden (`moveKind`): at Christmas it becomes a Santa gift. Never name Santa or the Bunny in news.json: kids read it too.
 - Selling plan (not built): one list per group of people with all occasions inside it, so occasions have no invites of their own.
 - Test: `node tests/occasions.test.mjs`.
 
 ## Data and sync
-- Kid logins (L3): see Recent changes 2026-12-10. Hidden types are KID_HIDDEN_TYPES in loader.txt.
+- Kid logins (L3): see Recent changes 2026-12-10. Hidden gifts: KID_HIDDEN_TYPES or `noKid` in loader.txt. Install the loader before an app that uses `noKid`.
 - A family list (household) is made by the first phone. Others join with a one-time 6-letter code, QR or link `/j/CODE?p=<personId>`. No accounts or passwords; each device has its own key (stored hashed on the server).
 - Records: gifts and people, one record each, newest change wins (by `updated`), server keeps a sequence number so phones only fetch what changed. Phones check every 10 seconds while open, right after every change, when the app comes back on screen and when signal returns. Changes made offline wait on the phone ("N waiting" pill).
 - Photos are shrunk on the phone (about 100 to 200 KB), kept in IndexedDB and copied to the server.
@@ -69,6 +69,7 @@ Gift tracker (Christmas, birthdays and any other occasion) that Jeff and Leslie 
 Budget per person, push notifications for return dates, a share link so kids or grandparents can add wishes without the app, "who still needs a gift" nudges, wrapping-night checklist, Santa-gift reveal on Christmas morning (decoys flip to the real gift), stocking-stuffer ideas, export a year as PDF.
 
 ## Recent changes
+- Jan 2 2027, `pp-jan02-t29` (t29) + loader L5: **Easter Bunny gifts** and anything else can be hidden from kid logins.
 - Jan 2 2027, `pp-jan02-t28` (t28): **occasions**. Birthdays, Easter, graduations or your own, each with its own people, dates, colour and totals; bring people over from another occasion. Colours of the top bar and main buttons follow the occasion. Tagline is now "Every gift, sorted. Together." No server change.
 - Dec 31 2026, `pp-dec31-t26` (t26): **what's new**. Up to three plain lines above Update now, and once after updating.
 - 2026-12-28 live site: presentpulse.shotpulse.app with build t25 and loader L4, updater u2. Going live from now on = copy the approved test/app.json and build.txt to live/ on main.
