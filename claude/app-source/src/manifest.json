@@ -1,7 +1,7 @@
 {
   "name": "PresentPulse",
   "short_name": "PresentPulse",
-  "description": "Christmas gifts, sorted. Together.",
+  "description": "Every gift, sorted. Together.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
